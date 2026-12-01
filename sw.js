@@ -1,8 +1,9 @@
-// Shell and calculators are cached on install (~2 MB); the 20 MB album is cached on first open.
+// Shell and calculators are cached on install (~0.3 MB); album pages are cached as they are opened
+// or all at once from «Скачать альбом».
 // Every cached file is refreshed in the background, so a new deploy reaches the phone on the next visit.
-const CACHE = 'flanges-cirv-8'
+const CACHE = 'flanges-cirv-9'
 const CORE = ['./','index.html','app.mjs?v=8','style.css?v=8','measures.css?v=8','cirv.css?v=8','app.webmanifest','icon.png','icon-192.png',
-  'catalog.mjs','dimensions.json','measures.mjs','cirv.mjs','cirv-catalog.mjs','cirv-text.mjs','vendor/pdf.min.mjs','vendor/pdf.worker.min.mjs']
+  'catalog.mjs','dimensions.json','measures.mjs','cirv.mjs','cirv-catalog.mjs','cirv-text.mjs']
 
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const cache=await caches.open(CACHE)
@@ -21,8 +22,8 @@ self.addEventListener('fetch',event=>{
     const cache=await caches.open(CACHE)
     const key=request.mode==='navigate'?'./':request
     const cached=await cache.match(key)
-    // ponytail: the album never changes in place; skip the 20 MB background refresh on mobile data.
-    if(cached&&request.url.endsWith('.pdf'))return cached
+    // Album pages never change in place; skip background refreshes on mobile data.
+    if(cached&&request.url.includes('/pages/'))return cached
     const network=fetch(request).then(response=>{
       if(response.ok&&response.status===200)cache.put(key,response.clone())
       return response

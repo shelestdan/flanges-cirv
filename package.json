@@ -12,9 +12,6 @@
   "author": "",
   "license": "ISC",
   "type": "commonjs",
-  "dependencies": {
-    "pdfjs-dist": "^4.10.38"
-  },
   "devDependencies": {
     "playwright": "^1.65.1"
   }

@@ -2,7 +2,8 @@ import {schemes,findSchemes,schemeForPage,layoutNames} from './cirv-catalog.mjs'
 import {sheets} from './cirv-text.mjs'
 
 const PAGES=433
-const ZOOMS=[1,1.75,2.5,3.5]
+const MAX_SCALE=4
+const img=n=>'pages/'+String(n).padStart(3,'0')+'.webp'
 const shortLayout={single:'Одна линия',dual:'Питьевая + пожарная',split:'Раздельные'}
 const range=v=>v.length===1?String(v[0]):v[0]+'–'+v.at(-1)
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}}
@@ -29,22 +30,25 @@ export function mountCirv(root){
     <div data-recentwrap><p class="pick-label">Недавние</p><div class="c-results" data-recent></div></div>
     <p class="pick-label">Альбом целиком</p>
     <div class="c-more"><button type="button" data-page="2">Содержание</button><button type="button" data-page="12">Пояснительная записка</button>
-    <form data-goto><input type="number" inputmode="numeric" min="1" max="${PAGES}" placeholder="Стр. 1–${PAGES}" aria-label="Номер страницы PDF" required><button>Открыть</button></form></div>
+    <form data-goto><input type="number" inputmode="numeric" min="1" max="${PAGES}" placeholder="Стр. 1–${PAGES}" aria-label="Номер страницы альбома" required><button>Открыть</button></form></div>
+    <div class="c-offline"><button type="button" data-download>Скачать альбом для работы без сети · ~85 МБ</button>
+    <div data-dl hidden role="status"><progress max="${PAGES}" value="0"></progress><span></span></div></div>
   </div>
   <div data-view hidden>
     <div class="c-bar"><button type="button" data-back aria-label="К подбору схем">‹ Подбор</button><div><b data-title></b><small data-note></small></div></div>
     <div class="seg c-switch" data-switch></div>
     <div class="seg seg-small c-mode" data-mode></div>
     <div class="c-text" data-text hidden></div>
-    <div class="c-load" data-load hidden role="status"><progress max="1"></progress><span></span></div>
-    <div class="c-paper" data-paper><canvas></canvas></div>
+    <div class="c-load" data-load hidden role="status"><span></span></div>
+    <div class="c-paper" data-paper><img data-img alt=""></div>
+    <p class="c-hint c-gesture">Увеличение — двумя пальцами или двойным касанием.</p>
     <div class="c-pager"><button type="button" data-prev aria-label="Предыдущая страница">‹</button><span data-pos></span><button type="button" data-next aria-label="Следующая страница">›</button>
-    <button type="button" data-zoomout aria-label="Уменьшить">−</button><button type="button" data-zoomin aria-label="Увеличить">+</button></div>
+    <button type="button" data-rotate aria-label="Повернуть лист" aria-pressed="false">⟳</button><button type="button" data-zoomout aria-label="Уменьшить">−</button><button type="button" data-zoomin aria-label="Увеличить">+</button></div>
   </div>`
   const $=sel=>root.querySelector(sel)
   const pick={inlet:50,layout:'single',meter:0,fire:0,...read('cirv-pick',{})}
   let recent=read('cirv-recent',[]).filter(p=>schemeForPage(p))
-  let pdf,doc,loading,page=0,zoom=0,drawSeq=0,mode=localStorage.getItem('cirv-mode')||'text'
+  let page=0,scale=1,rotated=localStorage.getItem('cirv-rotate')==='1',rotUrl='',mode=localStorage.getItem('cirv-mode')||'text'
 
   function renderPick(){
     const inlets=[...new Set(schemes.map(s=>s.inlet))].sort((a,b)=>a-b)
@@ -76,36 +80,39 @@ export function mountCirv(root){
     return b
   }
 
-  async function load(){
-    if(doc)return doc
-    if(loading)return loading
-    loading=(async()=>{
-      pdf??=await import('./vendor/pdf.min.mjs')
-      pdf.GlobalWorkerOptions.workerSrc='./vendor/pdf.worker.min.mjs'
-      // One full GET instead of range requests: a 206 reply cannot be stored by the service worker.
-      const task=pdf.getDocument({url:'cirv-02a.pdf',disableRange:true,disableStream:true,isEvalSupported:false})
-      const mb=n=>(n/1048576).toLocaleString('ru-RU',{maximumFractionDigits:1})
-      task.onProgress=({loaded,total})=>{
-        $('[data-load]').hidden=false
-        $('[data-load] progress').max=total||1;$('[data-load] progress').value=total?loaded:0
-        $('[data-load] span').textContent='Загрузка альбома · '+mb(loaded)+(total?' из '+mb(total):'')+' МБ. Один раз — потом без сети.'
-      }
-      try{doc=await task.promise;return doc}finally{$('[data-load]').hidden=true;loading=null}
-    })()
-    return loading
+  // Zoom keeps the point under the fingers (or the tap) in place.
+  function setScale(next,cx,cy){
+    const paper=$('[data-paper]'),r=paper.getBoundingClientRect()
+    next=Math.min(MAX_SCALE,Math.max(1,next))
+    const fx=(cx??r.left+r.width/2)-r.left,fy=(cy??r.top+r.height/2)-r.top
+    const px=(paper.scrollLeft+fx)/scale,py=(paper.scrollTop+fy)/scale
+    scale=next;$('[data-img]').style.width=scale*100+'%'
+    paper.scrollLeft=px*scale-fx;paper.scrollTop=py*scale-fy
+    $('[data-zoomout]').disabled=scale<=1;$('[data-zoomin]').disabled=scale>=MAX_SCALE
   }
-  async function draw(){
-    const seq=++drawSeq
-    await load()
-    const p=await doc.getPage(page)
-    if(seq!==drawSeq)return
-    const paper=$('[data-paper]'),width=Math.min(paper.clientWidth||360,1000)*ZOOMS[zoom]
-    const base=p.getViewport({scale:1}),ratio=Math.min(devicePixelRatio||1,2)
-    const view=p.getViewport({scale:width/base.width*ratio})
-    const canvas=el('canvas',{width:Math.floor(view.width),height:Math.floor(view.height)})
-    canvas.style.width=width+'px'
-    await p.render({canvasContext:canvas.getContext('2d'),viewport:view}).promise
-    if(seq===drawSeq)paper.querySelector('canvas').replaceWith(canvas)
+  // Landscape sheets on an upright phone: lay the sheet along the screen, about twice the size.
+  async function turn(src,forPage){
+    const bmp=await createImageBitmap(await (await fetch(src)).blob())
+    if(forPage!==page)return ''
+    const c=el('canvas',{width:bmp.height,height:bmp.width}),g=c.getContext('2d')
+    g.translate(c.width,0);g.rotate(Math.PI/2);g.drawImage(bmp,0,0)
+    return URL.createObjectURL(await new Promise(ok=>c.toBlob(ok,'image/webp',.8)))
+  }
+  function gestures(paper){
+    let pinch=null,lastTap=0
+    const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY)
+    paper.addEventListener('touchstart',e=>{if(e.touches.length===2)pinch={d:dist(e.touches),s:scale}},{passive:true})
+    paper.addEventListener('touchmove',e=>{
+      if(!pinch||e.touches.length!==2)return
+      e.preventDefault()
+      const [a,b]=e.touches;setScale(pinch.s*dist(e.touches)/pinch.d,(a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2)
+    },{passive:false})
+    paper.addEventListener('touchend',e=>{
+      if(pinch){if(e.touches.length<2)pinch=null;return}
+      const t=e.changedTouches[0],now=Date.now()
+      if(now-lastTap<300){e.preventDefault();setScale(scale>1.2?1:2.5,t.clientX,t.clientY);lastTap=0}else lastTap=now
+    })
+    paper.addEventListener('dblclick',e=>setScale(scale>1.2?1:2.5,e.clientX,e.clientY))
   }
   function showPage(n){
     page=Math.min(PAGES,Math.max(1,n))
@@ -114,18 +121,27 @@ export function mountCirv(root){
     $('[data-note]').textContent=s?'Ввод Ду '+s.inlet+' · счётчик Ду '+range(s.meters)+(s.variant?' · '+s.variant:''):''
     $('[data-switch]').hidden=!s
     if(s)$('[data-switch]').replaceChildren(chip('Схема',!spec,()=>go(s.page)),chip('Перечень',spec,()=>go(s.specPage)))
-    $('[data-pos]').textContent='стр. '+page+' из '+PAGES
+    $('[data-pos]').textContent=page+' / '+PAGES
     $('[data-prev]').disabled=page===1;$('[data-next]').disabled=page===PAGES
-    $('[data-zoomout]').disabled=zoom===0;$('[data-zoomin]').disabled=zoom===ZOOMS.length-1
     if(s){recent=[s.page,...recent.filter(p=>p!==s.page)].slice(0,5);localStorage.setItem('cirv-recent',JSON.stringify(recent))}
     const t=sheets[page],asText=!!t&&mode==='text'
     $('[data-mode]').hidden=!t
     if(t)$('[data-mode]').replaceChildren(...[['text','Текст'],['scan','Скан']].map(([m,l])=>chip(l,m===mode,()=>{mode=m;localStorage.setItem('cirv-mode',m);showPage(page)})))
     $('[data-text]').hidden=!asText;$('[data-paper]').hidden=asText
     for(const k of ['zoomin','zoomout'])$('[data-'+k+']').hidden=asText
-    if(asText){$('[data-text]').replaceChildren(...sheetText(t));drawSeq++;return}
-    $('[data-paper]').scrollTo(0,0)
-    draw().catch(e=>{$('[data-load]').hidden=false;$('[data-load] span').textContent='Альбом не открылся: '+e.message+'. Проверьте связь и откройте снова.'})
+    $('.c-gesture').hidden=asText
+    if(asText){$('[data-text]').replaceChildren(...sheetText(t));return}
+    const im=$('[data-img]')
+    $('[data-load]').hidden=true
+    im.onerror=()=>{$('[data-load]').hidden=false;$('[data-load] span').textContent='Лист не загрузился. Проверьте связь или скачайте альбом для работы без сети.'}
+    im.alt=$('[data-title]').textContent
+    $('[data-rotate]').setAttribute('aria-pressed',rotated)
+    if(rotUrl){URL.revokeObjectURL(rotUrl);rotUrl=''}
+    if(rotated)turn(img(page),page).then(url=>{if(url)im.src=rotUrl=url}).catch(()=>{im.src=img(page)})
+    else im.src=img(page)
+    setScale(1);$('[data-paper]').scrollTo(0,0)
+    // Warm the neighbours so paging feels instant.
+    for(const n of [page+1,page-1])if(n>=1&&n<=PAGES)new Image().src=img(n)
   }
   function sheetText(t){
     const table=(head,rows,cls)=>el('div',{className:'c-scroll'},el('table',{className:cls},
@@ -143,8 +159,22 @@ export function mountCirv(root){
 
   $('[data-back]').onclick=()=>{location.hash='#library'}
   $('[data-prev]').onclick=()=>go(page-1);$('[data-next]').onclick=()=>go(page+1)
-  $('[data-zoomin]').onclick=()=>{zoom=Math.min(zoom+1,ZOOMS.length-1);showPage(page)}
-  $('[data-zoomout]').onclick=()=>{zoom=Math.max(zoom-1,0);showPage(page)}
+  $('[data-rotate]').onclick=()=>{rotated=!rotated;localStorage.setItem('cirv-rotate',rotated?'1':'0');showPage(page)}
+  $('[data-zoomin]').onclick=()=>setScale(scale*1.5)
+  $('[data-zoomout]').onclick=()=>setScale(scale/1.5)
+  gestures($('[data-paper]'))
+  $('[data-download]').onclick=async()=>{
+    const btn=$('[data-download]'),bar=$('[data-dl] progress'),label=$('[data-dl] span')
+    btn.disabled=true;$('[data-dl]').hidden=false
+    let done=0,failed=0,next=1
+    const worker=async()=>{while(next<=PAGES){const n=next++;try{const r=await fetch(img(n));if(!r.ok)throw 0;await r.blob()}catch{failed++}
+      bar.value=++done;label.textContent=' '+done+' из '+PAGES}}
+    await Promise.all([1,2,3,4].map(worker))
+    label.textContent=failed?' Не скачано листов: '+failed+'. Нажмите ещё раз при хорошей связи.':' Альбом сохранён на телефоне — работает без сети.'
+    if(!failed)localStorage.setItem('cirv-offline','1')
+    btn.disabled=false
+  }
+  if(localStorage.getItem('cirv-offline')==='1')$('[data-download]').textContent='Альбом сохранён · обновить'
   for(const b of root.querySelectorAll('[data-page]'))b.onclick=()=>go(Number(b.dataset.page))
   $('[data-goto]').onsubmit=e=>{e.preventDefault();go(Number(e.target.querySelector('input').value))}
   document.addEventListener('keydown',e=>{
