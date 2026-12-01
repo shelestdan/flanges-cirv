@@ -40,9 +40,9 @@ export function mountCirv(root){
     <div data-dl hidden role="status"><progress max="${PAGES}" value="0"></progress><span></span></div></div>
   </div></div>
   <div data-view hidden>
-    <div class="c-bar"><button type="button" data-back aria-label="К подбору схем">‹ Подбор</button><div><b data-title></b><small data-note></small></div></div>
+    <div class="c-bar"><button type="button" data-back aria-label="К подбору схем">‹ К схемам</button><div><b data-title></b><small data-note></small></div><button type="button" data-view-toggle hidden></button></div>
     <div class="seg c-switch" data-switch></div>
-    <div class="seg seg-small c-mode" data-mode></div>
+    <details class="c-contents" data-contents hidden><summary>На этом листе</summary><div data-jumps></div></details>
     <div class="c-text" data-text hidden></div>
     <div class="c-load" data-load hidden role="status"><span></span></div>
     <div class="c-paper" data-paper><img data-img alt=""></div>
@@ -53,13 +53,15 @@ export function mountCirv(root){
   const $=sel=>root.querySelector(sel)
   const pick={inlet:50,layout:'single',meter:0,fire:0,...read('cirv-pick',{})}
   let recent=read('cirv-recent',[]).filter(p=>schemeForPage(p))
-  const nodeState=JSON.parse(localStorage.getItem('cirv-node')||'{}')
+  const nodeState=read('cirv-node',{})||{}
   let page=0,scale=1,rotated=localStorage.getItem('cirv-rotate')==='1',rotUrl='',mode=localStorage.getItem('cirv-mode')||'text'
+
+  let scanVersion=0, digitalScroll=0
 
   function renderPick(){
     if(DEMO){
       for(const n of root.querySelectorAll('[data-full]'))n.hidden=true
-      $('[data-lead]').textContent='Цифровые схемы узлов учёта воды. Сейчас готовы две — остальные листы альбома в работе.'
+      $('[data-lead]').textContent='Выберите узел, чтобы открыть чертёж, подобрать счётчик или посмотреть перечень деталей.'
       const done=schemes.filter(ready)
       $('[data-count]').textContent='Готовые схемы · '+done.length
       $('[data-results]').replaceChildren(...done.map(s=>card(s)))
@@ -89,9 +91,9 @@ export function mountCirv(root){
     $('[data-recent]').replaceChildren(...recent.map(p=>card(schemeForPage(p))))
   }
   function card(s,withLayout=true){
-    const b=el('button',{type:'button',className:'c-card',onclick:()=>{location.hash='#library/'+s.page}},
-      el('b',{textContent:DEMO?'Ввод Ду '+s.inlet+' · '+layoutNames[s.layout].toLowerCase():schemeTitle(s)}),
-      el('span',{textContent:DEMO?schemeTitle(s)+' · чертёж, спецификация, расчёт длин':schemeNote(s,withLayout)||'Схема и перечень элементов'}),el('span',{className:'c-arrow',textContent:'›'}))
+    const b=el('button',{type:'button',className:'c-card',onclick:()=>{if(DEMO)mode='text';location.hash='#library/'+s.page}},
+      el('b',{textContent:DEMO?layoutNames[s.layout]:schemeTitle(s)}),
+      el('span',{textContent:DEMO?'Ввод Ду '+s.inlet+' · счётчик Ду '+range(s.meters)+' · Лист '+s.sheet+' и перечень '+s.specSheet:schemeNote(s,withLayout)||'Схема и перечень элементов'}),el('span',{className:'c-arrow',textContent:'›'}))
     return b
   }
 
@@ -106,11 +108,11 @@ export function mountCirv(root){
     $('[data-zoomout]').disabled=scale<=1;$('[data-zoomin]').disabled=scale>=MAX_SCALE
   }
   // Landscape sheets on an upright phone: lay the sheet along the screen, about twice the size.
-  async function turn(src,forPage){
+  async function turn(src,version){
     const bmp=await createImageBitmap(await (await fetch(src)).blob())
-    if(forPage!==page)return ''
+    if(version!==scanVersion){bmp.close();return ''}
     const c=el('canvas',{width:bmp.height,height:bmp.width}),g=c.getContext('2d')
-    g.translate(c.width,0);g.rotate(Math.PI/2);g.drawImage(bmp,0,0)
+    g.translate(c.width,0);g.rotate(Math.PI/2);g.drawImage(bmp,0,0);bmp.close()
     return URL.createObjectURL(await new Promise(ok=>c.toBlob(ok,'image/webp',.8)))
   }
   function gestures(paper){
@@ -130,6 +132,8 @@ export function mountCirv(root){
     paper.addEventListener('dblclick',e=>setScale(scale>1.2?1:2.5,e.clientX,e.clientY))
   }
   function showPage(n){
+    if(n!==page)digitalScroll=0
+    const version=++scanVersion
     page=Math.min(PAGES,Math.max(1,n))
     const s=schemeForPage(page),spec=s?.specPage===page
     $('[data-title]').textContent=s?(spec?'Перечень · лист '+s.specSheet:'Схема · лист '+s.sheet):'Страница '+page
@@ -139,11 +143,31 @@ export function mountCirv(root){
     $('[data-pos]').textContent=page+' / '+PAGES
     $('[data-prev]').disabled=page===1;$('[data-next]').disabled=page===PAGES
     if(s){recent=[s.page,...recent.filter(p=>p!==s.page)].slice(0,5);localStorage.setItem('cirv-recent',JSON.stringify(recent))}
-    if(DEMO)mode='text'
-    $('.c-pager').hidden=DEMO
     const node=nodes[page],t=sheets[page],asText=!!(t||node)&&mode==='text'
-    $('[data-mode]').hidden=DEMO||!(t||node)
-    if(t||node)$('[data-mode]').replaceChildren(...[['text','Цифровой'],['scan','Скан']].map(([m,l])=>chip(l,m===mode,()=>{mode=m;localStorage.setItem('cirv-mode',m);showPage(page)})))
+    const toggle=$('[data-view-toggle]')
+    toggle.hidden=!(node||t)
+    toggle.textContent=asText?'Оригинал':'Цифровой лист'
+    toggle.onclick=()=>{
+      if(asText)digitalScroll=window.scrollY
+      mode=asText?'scan':'text'
+      localStorage.setItem('cirv-mode',mode)
+      showPage(page)
+      window.scrollTo(0,asText?0:digitalScroll)
+    }
+    const contents=$('[data-contents]')
+    contents.open=false;contents.hidden=!asText
+    const jumpLabels=node?['Чертёж узла','Спецификация по ходу воды','Длины по оси']:['Перечень элементов',...(t?.tables||[]).map(table=>table.title),'Технические требования']
+    $('[data-jumps]').replaceChildren(...jumpLabels.map((label,i)=>el('button',{type:'button',textContent:label,onclick:()=>{
+      contents.open=false
+      const target=node&&i===0?$('.n-drawbox'):[...$('[data-text]').querySelectorAll('h3')].find(h=>h.textContent===label)
+      if(target){target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:'start'})}
+    }})))
+    $('.c-pager').hidden=DEMO&&asText
+    $('[data-pos]').hidden=DEMO
+    $('[data-next]').hidden=$('[data-prev]').hidden=DEMO
+    $('[data-rotate]').hidden=asText
+    $('[data-load]').hidden=true
+    if(rotUrl){URL.revokeObjectURL(rotUrl);rotUrl=''}
     $('[data-text]').hidden=!asText;$('[data-paper]').hidden=asText
     for(const k of ['zoomin','zoomout'])$('[data-'+k+']').hidden=asText
     $('.c-gesture').hidden=asText
@@ -151,26 +175,31 @@ export function mountCirv(root){
     if(asText){$('[data-text]').replaceChildren(...sheetText(t));return}
     const im=$('[data-img]')
     $('[data-load]').hidden=true
-    im.onerror=()=>{$('[data-load]').hidden=false;$('[data-load] span').textContent='Лист не загрузился. Проверьте связь или скачайте альбом для работы без сети.'}
+    im.onerror=()=>{if(version!==scanVersion)return;$('[data-load]').hidden=false;$('[data-load] span').textContent='Лист не загрузился. Проверьте связь или скачайте альбом для работы без сети.'}
     im.alt=$('[data-title]').textContent
     $('[data-rotate]').setAttribute('aria-pressed',rotated)
-    if(rotUrl){URL.revokeObjectURL(rotUrl);rotUrl=''}
-    if(rotated)turn(img(page),page).then(url=>{if(url)im.src=rotUrl=url}).catch(()=>{im.src=img(page)})
-    else im.src=img(page)
+    const src=img(page)
+    im.removeAttribute('src')
+    if(rotated)turn(src,version).then(url=>{
+      if(!url)return
+      if(version!==scanVersion){URL.revokeObjectURL(url);return}
+      im.src=rotUrl=url
+    }).catch(()=>{if(version===scanVersion){im.src=src;rotated=false;$('[data-rotate]').setAttribute('aria-pressed','false')}})
+    else im.src=src
     setScale(1);$('[data-paper]').scrollTo(0,0)
     // Warm the neighbours so paging feels instant.
-    for(const n of [page+1,page-1])if(n>=1&&n<=PAGES)new Image().src=img(n)
+    if(!DEMO)for(const n of [page+1,page-1])if(n>=1&&n<=PAGES)new Image().src=img(n)
   }
   function sheetText(t){
     const table=(head,rows,cls)=>el('div',{className:'c-scroll'},el('table',{className:cls},
-      el('thead',{},el('tr',{},...head.map(h=>el('th',{textContent:h})))),
+      el('thead',{},el('tr',{},...head.map(h=>el('th',{textContent:h,scope:'col'})))),
       el('tbody',{},...rows.map(r=>el('tr',{},...r.map(c=>el('td',{textContent:String(c)})))))))
     return [el('p',{className:'c-sheet-title',textContent:t.title}),
       el('h3',{textContent:'Перечень элементов'}),table(['Поз.','Наименование','Кол.'],t.items,'c-items'),
       t.itemsNote?el('p',{className:'c-hint',textContent:t.itemsNote}):null,
       ...t.tables.flatMap(x=>[el('h3',{textContent:x.title}),table(x.head,x.rows,'c-dims')]),
       el('h3',{textContent:'Технические требования'}),el('ul',{className:'c-notes'},...t.notes.map(n=>el('li',{textContent:n}))),
-      el('p',{className:'c-hint',textContent:'Перепечатано со скана. При сомнении сверьте с вкладкой «Скан».'})].filter(Boolean)
+      el('p',{className:'c-hint',textContent:'Перепечатано со скана. Для сверки откройте «Оригинал».'})].filter(Boolean)
   }
   // Each page is its own history entry, so the phone's Back button walks back to the picker.
   const go=n=>{location.hash='#library/'+n}
@@ -202,9 +231,10 @@ export function mountCirv(root){
   renderPick()
   return {route(arg){
     const n=Number(arg)
+    if(!arg){++scanVersion;digitalScroll=0;if(rotUrl){URL.revokeObjectURL(rotUrl);rotUrl=''}}
     const viewing=Number.isInteger(n)&&n>=1&&n<=PAGES&&(!DEMO||!!schemeForPage(n)&&ready(schemeForPage(n)))
     if(arg&&!viewing&&DEMO)history.replaceState(null,'','#library')
     $('[data-pick]').hidden=viewing;$('[data-view]').hidden=!viewing
-    if(viewing){window.scrollTo(0,0);showPage(n)}else renderPick()
+    if(viewing){window.scrollTo(0,0);showPage(n)}else {renderPick();window.scrollTo(0,0)}
   }}
 }

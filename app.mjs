@@ -24,6 +24,7 @@ const allPn=type=>[...new Set(diameters(type).flatMap(dn=>pressures(type,dn)))].
 const dnFor=(type,pn)=>diameters(type).filter(dn=>pressures(type,dn).includes(pn))
 
 function render(){
+ const focusedGroup=document.activeElement?.closest('#pnChips, #dnChips, #seriesSeg')
  const {type}=state
  state.pn=nearest(allPn(type),state.pn)
  const dns=dnFor(type,state.pn)
@@ -35,9 +36,9 @@ function render(){
  $('flat').setAttribute('aria-pressed',type==='01');$('neck').setAttribute('aria-pressed',type==='11')
  $('pnChips').replaceChildren(...allPn(type).map(v=>chip(fmt(v),v===state.pn,()=>{state.pn=v;render()})))
  $('dnChips').replaceChildren(...dns.map(v=>chip(String(v),v===state.dn,()=>{state.dn=v;render()})))
- $('pnChips').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'center'})
  $('seriesSeg').hidden=rs.length<2
  $('seriesSeg').replaceChildren(...rs.map(v=>chip('Ряд '+v,v===state.series,()=>{state.series=v;render()})))
+ focusedGroup?.querySelector('[aria-pressed=true]')?.focus({preventScroll:true})
  if(boreRow!==row){chosenBore='';boreRow=row}
  const boreKey=type==='01'?'dв':'d1'
  const bores=(row[boreKey]||'').match(/\d+(?:,\d+)?/g)||[]

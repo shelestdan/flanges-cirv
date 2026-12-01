@@ -1,0 +1,23 @@
+.n-view-tools{display:flex;justify-content:flex-end;gap:4px;padding-bottom:8px}
+.n-view-tools button{min-height:44px}
+.n-drawbox{max-width:100%;margin:0;padding:4px 0;border:1px solid var(--line);border-radius:8px;overscroll-behavior-x:contain}
+.n-drawbox .n-draw{width:100%;height:auto;max-width:none}
+.n-drawbox.n-detail{max-height:58dvh;overflow:auto;-webkit-overflow-scrolling:touch}
+.n-drawbox.n-detail .n-draw{width:max(170%,var(--detail-width))}
+.n-draw .ball .ball-hit{fill:transparent;stroke:none}
+.n-draw .ball:focus-visible{outline:none}
+.n-draw .ball:focus-visible circle:not(.ball-hit){stroke:var(--hot);stroke-width:10}
+.n-back-draw{grid-column:3;justify-self:start;margin:4px 0 8px;min-height:44px}
+.n-row.n-hit{background-color:var(--tint)}
+@media(prefers-reduced-motion:reduce){.n-row.n-hit{animation:none}}
+.n-L .n-input-note{display:block;color:var(--hot);font-size:.875rem;margin:4px 0}
+.n-L input[aria-invalid=true]{border-color:var(--hot)}
+.n-view-mode{margin-bottom:12px}
+.n-find{margin-block:8px 10px}
+.n-find select{width:100%;min-width:0;font-size:16px}
+.n-draw .n-located circle:not(.ball-hit){stroke:var(--hot);stroke-width:9}
+.n-passports{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:14px;border-block-start:1px solid var(--line);margin-top:12px;padding-top:12px}
+.n-passports strong{font-size:.92rem}.n-passports .n-L{margin:6px 0}
+.n-draw.s20 .ball.n-located circle.s20-disc{fill:var(--tint);stroke:var(--hot);stroke-width:3}
+.n-passports .n-meters{display:flex;flex-wrap:wrap;gap:4px;padding:4px;margin:6px 0}
+.n-passports .n-meters button{min-width:44px;min-height:44px}

@@ -1,4 +1,6 @@
 import {drawScheme} from './cirv-draw.mjs'
+import {composition20} from './sheet20-composition.mjs'
+import {dimensions20} from './sheet20-dimensions.mjs'
 // Digital ЦИРВ nodes: each scheme is a chain of modules read off the drawing, flowing from the inlet to the network.
 // Row = 'kind pos length'. Names come from the transcribed specification (cirv-text) by position;
 // L₁/L₂ come from its Табл. 1 for the chosen meter. A parallel block lists its lines by name.
@@ -77,11 +79,18 @@ export function renderNode(def,spec,state,save){
   const pick=opts.find(o=>o.dn===state[where])||opts[opts.length-1]
   picks[where]={opts,pick,dims:table.find(r=>Number(r[0])===pick?.dn)}
  }
+ const is20=def===nodes[20]
+ const lengthKey=(where,dn)=>is20?'L:'+where+':'+dn:'L'+dn
+ const meterLength=(where,dn)=>{
+  const n=state[lengthKey(where,dn)]
+  return Number.isFinite(n)&&n>=1&&n<=Number.MAX_SAFE_INTEGER?n:null
+ }
  const value=where=>len=>{const {pick,dims}=picks[where]
-  return len==='L1'?dims?.[1]:len==='L2'?dims?.[2]:len==='L'?state['L'+pick?.dn]:null}
+  return len==='L1'?dims?.[1]:len==='L2'?dims?.[2]:len==='L'?meterLength(where,pick?.dn):null}
+ const lengthEditors=[]
  function rows(where){
   const {opts,pick,dims}=picks[where]
-  return lines[where].map(r=>{
+  return lines[where].map((r,index)=>{
    const [head,note]=r.split(' ~')
    const [kind,pos,len='']=head.split(' ')
    const site=len.endsWith('*'),v=len.replace('*','')
@@ -95,61 +104,202 @@ export function renderNode(def,spec,state,save){
    const row=el('li',{className:'n-row k-'+kind},symbol(kind),el('b',{className:'n-pos',textContent:shownPos||''}),
     el('span',{className:'n-name',textContent:name}),el('span',{className:'n-len',textContent:length}),
     note?el('span',{className:'n-note',textContent:note}):null)
+   row.dataset.row=where+':'+index
+   row.tabIndex=-1
    if(kind!=='meter')return row
    const seg=opts.length<2?null:el('div',{className:'seg seg-small n-meters'},...opts.map(m=>{
     const b=el('button',{type:'button',textContent:'Ду '+m.dn,className:m===pick?'active':''});b.setAttribute('aria-pressed',m===pick)
-    b.onclick=()=>{state[where]=m.dn;save(true)};return b}))
-   // L is the same for every meter of one size, so it is kept per Ду, not per line.
-   const input=!def.spans?null:el('label',{className:'n-L'},'L счётчика Ду '+pick.dn+' по паспорту',
-    el('span',{className:'ft-unit'},el('input',{type:'number',inputMode:'numeric',min:1,value:state['L'+pick.dn]||'',
-     name:'L'+pick.dn,
-     oninput:e=>{state['L'+pick.dn]=Number(e.target.value)||undefined;save(false);drawTotals()
-      for(const i of document.getElementsByName(e.target.name))if(i!==e.target)i.value=e.target.value}}),el('small',{textContent:'мм'})))
-   return el('li',{className:'n-meter'},row,seg,input)
+    b.onclick=()=>{
+     state[where]=m.dn
+     const root=b.closest('[data-text]')
+     save(true)
+     const updated=Array.from(root?.querySelectorAll('[data-meter-line]')||[]).find(e=>e.dataset.meterLine===where)
+     updated?.querySelector('button[aria-pressed=true]')?.focus({preventScroll:true})
+    };return b}))
+   const key=lengthKey(where,pick.dn)
+   const field=el('input',{type:'number',inputMode:'decimal',min:1,step:'any',value:meterLength(where,pick.dn)??'',name:key})
+   const error=el('span',{className:'n-input-note',textContent:'Введите длину от 1 мм по паспорту.',hidden:true})
+   const fieldLabel='L счётчика Ду '+pick.dn+' по паспорту'
+   if(is20)field.setAttribute('aria-description',where)
+   const input=el('label',{className:'n-L'},fieldLabel,el('span',{className:'ft-unit'},field,el('small',{textContent:'мм'})),error)
+   // In the previous version one stored length belonged to a DN, not to an identified meter.
+   const legacy=is20&&!Object.hasOwn(state,key)?state['L'+pick.dn]:null
+   const reuse=Number.isFinite(legacy)&&legacy>=1&&legacy<=Number.MAX_SAFE_INTEGER?
+    el('button',{type:'button',textContent:'Использовать сохранённые '+legacy+' мм для этой линии'}):null
+   field.oninput=()=>{
+    const n=field.valueAsNumber
+    const invalid=field.validity.badInput||field.value!==''&&(!Number.isFinite(n)||n<1||n>Number.MAX_SAFE_INTEGER)
+    state[key]=invalid||field.value===''?null:n
+    field.setAttribute('aria-invalid',String(invalid))
+    error.hidden=!invalid;reuse?.remove()
+    save(false);drawTotals()
+   }
+   if(reuse)reuse.onclick=()=>{field.value=String(legacy);field.oninput()}
+   const editor=el('div',{className:'n-length-editor'},seg,input,reuse)
+   editor.dataset.meterLine=where
+   const meterRow=el('li',{className:'n-meter'},row,editor)
+   lengthEditors.push({where,editor,meterRow})
+   return meterRow
   })
  }
  const mm=n=>n.toLocaleString('ru')+' мм'
  const range=(lo,hi)=>lo===hi?mm(lo):lo.toLocaleString('ru')+'…'+mm(hi)
- const drawBox=el('div',{className:'n-drawbox'})
- // Tapping a balloon jumps to that position in the list below.
- drawBox.onclick=e=>{
-  const pos=e.target.closest('.ball')?.dataset.pos
-  const row=pos&&[...listEl.querySelectorAll('.n-pos')].find(b=>b.textContent===pos)?.closest('li')
+ const drawBox=el('div',{className:'n-drawbox',tabIndex:0})
+ drawBox.setAttribute('role','region')
+ drawBox.setAttribute('aria-label','Область чертежа')
+ const tools=el('div',{className:'n-view-tools'})
+ tools.setAttribute('role','group');tools.setAttribute('aria-label','Масштаб чертежа')
+ const fitButton=el('button',{type:'button',textContent:'Целиком'})
+ const detailButton=el('button',{type:'button',textContent:'Крупно'})
+ tools.append(fitButton,detailButton)
+ let dimensionView=is20&&state.view20==='dimensions'
+ const modeTools=el('div',{className:'seg n-view-mode'})
+ modeTools.setAttribute('role','group');modeTools.setAttribute('aria-label','Вид листа 20')
+ const composeButton=el('button',{type:'button',textContent:'Состав'})
+ const dimensionsButton=el('button',{type:'button',textContent:'Размеры'})
+ modeTools.append(composeButton,dimensionsButton)
+ const finder=el('select')
+ const positionPicker=el('label',{className:'n-find'},'Найти позицию на схеме',finder)
+ finder.append(new Option('Выберите деталь',''))
+ for(const [where,list] of Object.entries(lines)){
+  const group=el('optgroup',{label:where==='main'?'Ввод и выход':where})
+  list.forEach((token,index)=>{
+   const [kind,pos]=token.split(' ')
+   if(pos==='-')return
+   const id=kind==='meter'?picks[where].pick?.pos:pos
+   const item=items.find(r=>r[0]===id)
+   if(!item)return
+   const meterIndex=list.findIndex(r=>r.startsWith('meter '))
+   const qualifier=list.filter(r=>r.split(' ')[1]===pos).length<2?'':where==='main'?
+    (index===list.findIndex(r=>r.split(' ')[1]===pos)?' на вводе':' на выходе'):(index<meterIndex?' до счётчика':' после счётчика')
+   group.append(new Option('Поз. '+id+' — '+item[1]+qualifier,where+':'+index))
+  })
+  finder.append(group)
+ }
+ const passports=el('div',{className:'n-passports'})
+ function placeEditors(){
+  passports.hidden=!dimensionView
+  passports.replaceChildren()
+  for(const {where,editor,meterRow} of lengthEditors){
+   if(dimensionView){
+    const group=el('div',{},el('strong',{textContent:where}),editor)
+    passports.append(group)
+   }else meterRow.append(editor)
+  }
+ }
+ const help=el('p',{className:'c-hint n-swipe'})
+ function zoom(detail){
+  fitButton.setAttribute('aria-pressed',!detail)
+  detailButton.setAttribute('aria-pressed',detail)
+  drawBox.classList.toggle('n-detail',detail)
+  drawBox.tabIndex=detail?0:-1
+  if(is20&&dimensionView)help.textContent=detail?'Перемещайте вид в пределах чертежа. Размеры в миллиметрах.':'План без масштаба. Для чтения цепей выберите «Крупно».'
+  else if(is20)help.textContent=detail?'Двигайте чертёж. Нажмите номер, чтобы открыть деталь.':'Выберите деталь в списке или нажмите «Крупно», чтобы открыть её по номеру.'
+  else help.textContent=detail?'Двигайте чертёж. Номер на выноске открывает деталь в списке.':'Чтобы прочитать размеры, выберите «Крупно».'
+  if(!detail)drawBox.scrollTo(0,0)
+ }
+ fitButton.onclick=()=>zoom(false);detailButton.onclick=()=>zoom(true)
+ zoom(false)
+ function changeView(next){
+  dimensionView=next;state.view20=next?'dimensions':'composition'
+  if(activeRow){activeRow.classList.remove('n-hit');activeRow=null;back.remove()}
+  drawBox.scrollTo(0,0);placeEditors();drawTotals();zoom(false);save(false)
+ }
+ composeButton.onclick=()=>changeView(false);dimensionsButton.onclick=()=>changeView(true)
+ function markPosition(ball){
+  drawBox.querySelector('.n-located')?.classList.remove('n-located')
+  ball.classList.add('n-located')
+  finder.value=ball.dataset.row
+  const option=finder.selectedOptions[0]
+  if(option)help.textContent=option.text+' · '+option.parentElement.label
+ }
+ finder.onchange=()=>{
+  const ball=[...drawBox.querySelectorAll('.ball')].find(b=>b.dataset.row===finder.value)
+  if(!ball)return
+  zoom(true);markPosition(ball)
+  ball.focus({preventScroll:true});ball.scrollIntoView({block:'center',inline:'center',behavior:'instant'})
+ }
+ let activeRow=null
+ const back=el('button',{className:'n-back-draw',type:'button',textContent:'К чертежу'})
+ function revealRow(ball){
+  const row=Array.from(listEl.querySelectorAll('.n-row')).find(r=>r.dataset.row===ball.dataset.row)
   if(!row)return
-  row.scrollIntoView({behavior:'smooth',block:'center'})
-  row.classList.remove('n-hit');void row.offsetWidth;row.classList.add('n-hit')
+  if(is20)markPosition(ball)
+  activeRow?.classList.remove('n-hit');activeRow=row
+  row.append(back);row.classList.add('n-hit')
+  row.focus({preventScroll:true});row.scrollIntoView({block:'center',behavior:'instant'})
+ }
+ back.onclick=()=>{
+  const ball=Array.from(drawBox.querySelectorAll('.ball')).find(b=>b.dataset.row===activeRow?.dataset.row)
+  if(!ball)return
+  ball.focus({preventScroll:true});ball.scrollIntoView({block:'center',inline:'center',behavior:'instant'})
+  activeRow.classList.remove('n-hit');activeRow=null;back.remove()
+ }
+ drawBox.onclick=e=>{const b=e.target.closest('.ball');if(b)revealRow(b)}
+ drawBox.onkeydown=e=>{
+  const b=e.target.closest('.ball')
+  if(b&&(e.key==='Enter'||e.key===' ')){e.preventDefault();revealRow(b)}
  }
  const mid=v=>{const [x,y=x]=String(v).replace('*','').split('…').map(Number);return (x+y)/2}
  function drawing(A){
-  // Unknown L is drawn at a typical 260 mm; A closes the fire line onto the domestic one, as on the sheet.
-  const draw=(line,len)=>{const {pick,dims}=picks[line]
-   return len==='L1'?Number(dims?.[1]||295):len==='L2'?Number(dims?.[2]||185):len==='L'?state['L'+pick?.dn]||260:len==='A'?0:mid(len)}
-  let Adraw=0
-  if(def.a){const sum=line=>lines[line].reduce((t,r)=>t+draw(line,r.split(' ')[2]),0);Adraw=Math.max(60,sum(def.a.equals)-sum(def.a.line))}
-  drawBox.innerHTML=drawScheme(def,(line,t)=>{
-   const [kind,pos,len]=t.split(' ~')[0].split(' '),{pick,dims}=picks[line],L=state['L'+pick?.dn]
-   const label=len==='L1'?'L₁='+(dims?.[1]??''):len==='L2'?'L₂='+(dims?.[2]??''):len==='L'?(L?'L='+L:'L'):len==='A'?(A?'A='+A.join('…'):'A'):len.replace('*','**')
-   return {mm:len==='A'?Adraw:draw(line,len),label,pos:kind==='meter'?pick?.pos:pos==='-'?'':pos}
-  })
+  const info=(line,token)=>{
+   const [kind,pos,len]=token.split(' ~')[0].split(' '),pick=picks[line].pick
+   const v=value(line)(len)
+   const variable=['L1','L2','L','A'].includes(len)
+   const mm=len==='A'?(A&&A[0]===A[1]?A[0]:null):variable?(v==null?null:Number(v)):
+    /^\d+(?:\*)?$/.test(len)?Number(len.replace('*','')):null
+   const name={L1:'L₁',L2:'L₂',L:'L',A:'A'}[len]
+   const label=len==='A'&&A?'A='+A.join('…'):variable?name+(mm==null?'':'='+mm):len.replace('*','**')
+   return {mm,label,pos:kind==='meter'?pick?.pos:pos==='-'?'':pos}
+  }
+  if(is20){
+   composeButton.setAttribute('aria-pressed',String(!dimensionView))
+   dimensionsButton.setAttribute('aria-pressed',String(dimensionView))
+   positionPicker.hidden=dimensionView
+   drawBox.innerHTML=(dimensionView?dimensions20:composition20)(def,info)
+   if(!dimensionView){
+    for(const ball of drawBox.querySelectorAll('.ball')){
+     const option=Array.from(finder.options).find(o=>o.value===ball.dataset.row)
+     if(option)ball.setAttribute('aria-label',option.text+', '+option.parentElement.label)
+    }
+    const current=[...drawBox.querySelectorAll('.ball')].find(b=>b.dataset.row===finder.value)
+    current?.classList.add('n-located')
+   }
+  }else{
+   // Sheet 16 retains its existing symbolic front-view layout.
+   drawBox.innerHTML=drawScheme(def,(line,token)=>{
+    const record=info(line,token),len=token.split(' ')[2]
+    return {...record,mm:record.mm??(len==='L'?260:mid(len))}
+   })
+  }
+  const svg=drawBox.querySelector('svg')
+  drawBox.style.setProperty('--detail-width',Math.ceil(svg.viewBox.baseVal.width*(Number(svg.dataset.detailScale)||0.5))+'px')
+
  }
  function drawTotals(){
   if(!def.spans)return drawing(null)
   // A closes the fire line to the domestic line's tee-to-tee length.
-  let A=null
+  let A=null,aHint='Введите монтажную длину каждого счётчика по его паспорту.'
   if(def.a){
    const full=lines[def.a.equals],fire=lines[def.a.line],v=value(def.a.line)
    const target=span(full,0,full.length-1,value(def.a.equals)),known=span(fire,0,fire.length-1,len=>len==='A'?0:v(len))
-   if(!target.unknown&&!known.unknown)A=[target.lo-known.lo,target.hi-known.hi]
+   if(!target.unknown&&!known.unknown){
+    const lo=target.lo-known.lo,hi=target.hi-known.hi
+    if(lo>0){A=[lo,hi];aHint='Чтобы пожарная линия совпала с хоз.-питьевой по оси тройников.'}
+    else aHint=hi<=0?'Для введённых длин нет положительного размера A. Проверьте длины счётчиков и компоновку по листу.':'Часть диапазона A неположительна. Уточните фактическую длину фильтра и проверьте размер по месту.'
+   }
   }
   const resolve=line=>len=>len==='A'?A&&A.join('…'):value(line)(len)
   const out=def.spans.map(sp=>{
    const line=sp.line||'main',{lo,hi,unknown}=span(lines[line],sp.from,sp.to,resolve(line),sp.edges)
-   return el('div',{className:'n-total'},el('span',{textContent:sp.label}),el('b',{textContent:range(lo,hi)+(unknown?' + L':'')}),
+   const needsA=unknown&&lines[line].slice(sp.from,sp.to+1).some(r=>r.split(' ')[2]==='A')
+   const result=needsA?'После уточнения A':range(lo,hi)+(unknown?' + L':'')
+   return el('div',{className:'n-total'},el('span',{textContent:sp.label}),el('b',{textContent:result}),
     sp.drawn?el('small',{textContent:'на чертеже '+sp.drawn+' мм, уточнить по месту'}):null)
   })
   if(def.a)out.push(el('div',{className:'n-total n-a'},el('span',{textContent:'Размер A, патрубок поз. 15'}),
    el('b',{textContent:A?range(...A):'—'}),
-   el('small',{textContent:A?'чтобы пожарная линия совпала с хоз.-питьевой по оси тройников':'введите L обоих счётчиков — посчитаю A'})))
+   el('small',{textContent:aHint})))
   drawing(A)
   totals.replaceChildren(el('h3',{textContent:'Длины по оси'}),...out,
    el('p',{className:'c-hint',textContent:'С учётом прокладок по '+GASKET+' мм на каждом стыке. Фильтр 200…230 мм — длина зависит от модели.'}))
@@ -163,7 +313,8 @@ export function renderNode(def,spec,state,save){
  out.push(el('li',{className:'n-in',textContent:'→ '+def.out}))
  drawTotals()
  const listEl=el('ol',{className:'n-list n-root'},...out)
- return [drawBox,el('p',{className:'c-hint n-swipe',textContent:'Чертёж листается вбок, на повёрнутом телефоне видно целиком. Нажмите номер позиции — покажу её в спецификации.'}),
+ if(is20)placeEditors()
+ return [...(is20?[modeTools,positionPicker]:[]),tools,drawBox,help,...(is20?[passports]:[]),
   el('h3',{textContent:'Спецификация по ходу воды'}),listEl,totals,
-  el('p',{className:'c-hint',textContent:'Порядок элементов и длины — с листа альбома; при сомнении сверьте с вкладкой «Скан».'})]
+  el('p',{className:'c-hint',textContent:'Порядок элементов и длины — с листа альбома; проверить обозначения можно в оригинале.'})]
 }

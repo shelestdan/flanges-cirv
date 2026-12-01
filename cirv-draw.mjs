@@ -27,13 +27,20 @@ export function drawScheme(def,info){
   else if(a[0]===riserX)vdims.push({x:a[0],y0:Math.min(a[1],b[1]),y1:Math.max(a[1],b[1]),label})
  }
  function walk(list,line,side){
+  let index=-1
+  function ball(pos,pt,placement){
+   if(!pos)return
+   const where=placement==='left'||placement==='right'?placement:line==='main'?def.balls||'up':placement
+   balls_.push({pos,pt,side:where,far:line!=='main',line,index})
+  }
   for(const t of list){
    if(typeof t!=='string'){
     const c=[...p];let end=c
-    Object.entries(t).forEach(([name,branch],i)=>{p=[...c];lineNow=name;walk(branch,name,i?'down':'up');end=p});lineNow='main'
+    Object.entries(t).forEach(([name,branch],i)=>{p=[...c];walk(branch,name,i?'down':'up');end=p})
     p=end;continue
    }
    if(t[0]==='@'){if(V[t[1]])dir=t[1];else{const a=p;p=at(p,dir,Number(t.slice(1)));pipe(a,p);seg(a,p,'',side)}continue}
+   index++
    const [kind,,,turn]=t.split(' ~')[0].split(' '),{mm,label,pos}=info(line,t)
    const a=p
    if(kind==='bend'&&V[turn]){
@@ -63,9 +70,6 @@ export function drawScheme(def,info){
   }
  }
  const balls_=[]
- let lineNow='main'
- // Main-line balloons go to def.balls (default above the run); a branch's go beyond its own dimension chain.
- function ball(pos,pt,side){if(pos)balls_.push({pos,pt,side:side==='left'||side==='right'?side:lineNow==='main'?def.balls||'up':side,far:lineNow!=='main'})}
  walk(def.chain,'main','down')
 
  // Dimension chains: one line per row and side, 125 mm off the flanges; balloons beyond them.
@@ -83,9 +87,9 @@ export function drawScheme(def,info){
   `<path class="tick" d="M${vx-12} ${d.y0+12}L${vx+12} ${d.y0-12}M${vx-12} ${d.y1+12}L${vx+12} ${d.y1-12}"/>`+
   `<text class="dt" transform="translate(${vx-14} ${(d.y0+d.y1)/2}) rotate(-90)">${d.label}</text>`)
  const reach=far=>FL+(far?330:190)
- const svgBalls=balls_.map(({pos,pt,side,far})=>{
+ const svgBalls=balls_.map(({pos,pt,side,far,line,index})=>{
   const b=side==='left'?[pt[0]-330,pt[1]]:side==='right'?[pt[0]+200,pt[1]]:[pt[0],pt[1]+off(side)*reach(far)]
-  return `<g class="ball" data-pos="${pos}"><path class="lead" d="M${pt[0]} ${pt[1]}L${b[0]} ${b[1]}"/><circle cx="${b[0]}" cy="${b[1]}" r="40"/><text x="${b[0]}" y="${b[1]+15}">${pos}</text></g>`
+  return `<g class="ball" data-pos="${pos}" data-row="${line}:${index}" tabindex="0" role="button" aria-label="Позиция ${pos}${line==='main'?'':', '+line.toLowerCase()}"><path class="lead" d="M${pt[0]} ${pt[1]}L${b[0]} ${b[1]}"/><circle cx="${b[0]}" cy="${b[1]}" r="40"/><text x="${b[0]}" y="${b[1]+15}">${pos}</text><circle class="ball-hit" cx="${b[0]}" cy="${b[1]}" r="47"/></g>`
  })
  // Inlet and outlet arrows.
  const start=[0,0],arrows=`<text class="lbl c" x="${start[0]}" y="${start[1]+110}">↑ ${def.in.split(' · ')[0]}</text>`+
@@ -100,7 +104,7 @@ export function drawScheme(def,info){
  note(vx-80,0);note(p[0]+260,p[1]);note(start[0]-220,start[1]+130);note(start[0]+220,start[1]+130)
  const x0=Math.min(...xs)-40,y0=Math.min(...ys)-40,w=Math.max(...xs)+40-x0,h=Math.max(...ys)+40-y0
  const floor=`<path class="floor" d="M${-260} 0H${260}"/>`+Array.from({length:13},(_,i)=>`<path class="hatch" d="M${-240+i*40} 0l-30 40"/>`).join('')
- return `<svg class="n-draw" viewBox="${x0} ${y0} ${w} ${h}" width="${Math.round(w*.3)}" role="img" aria-label="Схема водомерного узла">`+
+ return `<svg class="n-draw" viewBox="${x0} ${y0} ${w} ${h}" width="${Math.round(w*.3)}" role="group" aria-label="Чертёж узла с переходом к позициям">`+
   floor+`<path class="pipe-o" d="${pipes.join('')}"/><path class="pipe-i" d="${pipes.join('')}"/><path class="axis" d="${pipes.join('')}"/>`+
   parts.join('')+svgDims.join('')+svgV.join('')+svgBalls.join('')+arrows+'</svg>'
 }

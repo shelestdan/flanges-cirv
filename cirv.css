@@ -70,3 +70,38 @@
 .n-hit{animation:n-hit 1.6s ease-out}
 @keyframes n-hit{0%,40%{background-color:#ffe9b8}100%{background-color:transparent}}
 .n-swipe{margin:0 0 4px}
+
+/* The sheet name stays legible between the two actions on small phones. */
+.c-bar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px}
+.c-bar small{white-space:normal;overflow:visible;line-height:1.25}
+.c-bar [data-view-toggle]{color:var(--accent)}
+.c-contents{margin:0 0 10px}
+.c-contents summary{width:fit-content;min-height:44px;display:list-item;align-content:center}
+.c-contents [data-jumps]{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.c-text h3,.n-drawbox{scroll-margin-block-start:5.5rem}
+.c-paper img{height:auto}
+.c-text table{overflow-wrap:anywhere}
+.c-card{min-width:0;grid-template-columns:minmax(0,1fr) 20px;align-items:center}
+.c-pager{flex-wrap:wrap}
+.c-pager [data-zoomout]{margin-left:0}
+.c-contents :focus-visible,.c-text h3:focus-visible{outline:2px solid var(--accent)}
+@media(max-width:760px){
+ .c-bar button{min-height:44px;padding:8px;font-size:.88rem}
+ .c-bar{gap:6px}
+ .c-card{padding:13px 10px;row-gap:5px}
+ .c-paper{max-height:calc(100dvh - 290px);min-height:110px}
+ .c-pager{position:static;background:transparent}
+ .c-text{padding:12px}
+ .c-text .n-meters{display:flex;flex-wrap:wrap}
+ .n-meters button{min-height:44px;min-width:44px}
+ .n-L input{font-size:16px}
+ .c-text h3,.n-drawbox{scroll-margin-block-start:6rem}
+}
+@media(max-height:500px) and (orientation:landscape){
+ .c-bar{position:static}
+ .c-paper{max-height:70dvh}
+}
+@media(prefers-reduced-motion:reduce){.n-hit{animation:none;outline:2px solid var(--accent)}}
+
+.c-items th:first-child,.c-items th:last-child{white-space:nowrap;overflow-wrap:normal;width:1%}
+.c-text h3:focus-visible{outline-offset:3px}

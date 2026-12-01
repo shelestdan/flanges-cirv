@@ -54,7 +54,9 @@ const base=process.env.CIRV_BASE_URL||'http://127.0.0.1:8342/'
   await p.getByRole('spinbutton',{name:'L счётчика Ду 40 по паспорту'}).fill('200')
   await p.locator('.n-a b').getByText('50…80 мм').waitFor()
   // Drawing: A is printed on its dimension, and a balloon jumps to its row in the list.
-  await p.locator('.n-draw text',{hasText:'A=50…80'}).waitFor()
+  await p.getByRole('button',{name:'Размеры',exact:true}).click()
+  await p.locator('.n-draw text',{hasText:'50…80'}).first().waitFor()
+  await p.getByRole('button',{name:'Состав',exact:true}).click()
   await p.locator('.n-draw .ball[data-pos="14"]').click()
   await p.locator('.n-hit',{hasText:'Фильтр'}).waitFor()
   await p.goBack()

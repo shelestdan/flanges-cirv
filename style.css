@@ -33,7 +33,9 @@ main{min-width:0;padding:20px clamp(12px,3vw,36px) 60px}main:focus{outline:none}
 .chips button{min-width:52px;min-height:44px;padding:6px 8px;font-variant-numeric:tabular-nums;font-weight:600}
 .chips-row{overflow-x:auto;scrollbar-width:none;padding-bottom:2px;scroll-snap-type:x proximity}.chips-row::-webkit-scrollbar{display:none}
 .chips-row button{flex:none;scroll-snap-align:center}
-.chips-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr))}.chips-grid button{min-height:40px;padding:4px}
+.chips-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr))}.chips-grid button{min-height:44px;padding:4px}
+#pnChips{display:grid;grid-template-columns:repeat(auto-fill,minmax(50px,1fr));overflow:visible;scroll-snap-type:none}
+#pnChips button{min-width:0}
 
 #card{margin-top:18px;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:16px}
 .top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
@@ -55,11 +57,19 @@ summary{cursor:pointer;padding:10px 0;color:var(--accent);font-weight:600}detail
 #status:not(:empty){position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:30;background:#233e34;color:#fff;border-radius:10px;padding:10px 16px}
 
 @media(min-width:900px){#card{display:grid;grid-template-columns:minmax(0,1fr) 300px;column-gap:24px}#card>.top,#card>#boreLabel,#card>footer{grid-column:1/-1}.blueprint{grid-column:2;grid-row:3;align-self:start;position:sticky;top:12px}#fields{grid-column:1;grid-row:3}}
-@media(max-width:760px){
+@media(max-width:760px),(max-width:950px) and (max-height:520px) and (orientation:landscape){
  .shell{display:block}
  .shell>nav{position:fixed;inset:auto 0 0 0;z-index:10;min-height:0;display:grid;grid-template-columns:repeat(3,1fr);padding:4px 6px calc(4px + env(safe-area-inset-bottom));background:#f8faf7;border:0;border-top:1px solid var(--line);box-shadow:0 -2px 10px #1a3a3214}
  .shell>nav a,.shell>nav a+a{flex-direction:column;justify-content:center;gap:2px;margin:0;padding:5px 2px;font-size:.75rem;min-height:52px}
- main{padding:12px 12px calc(84px + env(safe-area-inset-bottom))}
+ main{padding:12px max(12px,env(safe-area-inset-right)) calc(84px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+ html{scroll-padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+ #seriesSeg button,.figure-tools button,#card summary{min-height:44px}
+ #fields button b{flex:0 1 auto;min-width:0;max-width:55%;white-space:normal;text-align:right}
+ #boreChoice,.ft-filters select{
+  appearance:none;-webkit-appearance:none;min-height:44px;font-size:16px;padding-right:28px;
+  background-color:white;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+  background-position:calc(100% - 14px) 50%,calc(100% - 9px) 50%;background-size:5px 5px;background-repeat:no-repeat
+ }
  .brandbar{padding:6px 12px}
  #card{padding:12px;margin-left:-4px;margin-right:-4px}
  .blueprint svg{height:170px}
@@ -68,3 +78,9 @@ summary{cursor:pointer;padding:10px 0;color:var(--accent);font-weight:600}detail
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 #fit{margin:8px 0 4px;padding:8px 10px;border-left:3px solid var(--accent);background:#f2f6f3;border-radius:0 8px 8px 0;font-size:.88rem}
+
+@media(max-width:950px) and (max-height:520px) and (orientation:landscape){
+ .shell>nav{padding:3px max(6px,env(safe-area-inset-right)) calc(3px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left))}
+ .shell>nav a,.shell>nav a+a{flex-direction:row;gap:7px;min-height:44px}
+ main{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
+}
