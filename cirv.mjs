@@ -1,7 +1,8 @@
 import {schemes,findSchemes,schemeForPage,layoutNames} from './cirv-catalog.mjs'
+import {sheets} from './cirv-text.mjs'
 
 const PAGES=433
-const ZOOMS=[1,1.75,2.5]
+const ZOOMS=[1,1.75,2.5,3.5]
 const shortLayout={single:'Одна линия',dual:'Питьевая + пожарная',split:'Раздельные'}
 const range=v=>v.length===1?String(v[0]):v[0]+'–'+v.at(-1)
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}}
@@ -33,6 +34,8 @@ export function mountCirv(root){
   <div data-view hidden>
     <div class="c-bar"><button type="button" data-back aria-label="К подбору схем">‹ Подбор</button><div><b data-title></b><small data-note></small></div></div>
     <div class="seg c-switch" data-switch></div>
+    <div class="seg seg-small c-mode" data-mode></div>
+    <div class="c-text" data-text hidden></div>
     <div class="c-load" data-load hidden role="status"><progress max="1"></progress><span></span></div>
     <div class="c-paper" data-paper><canvas></canvas></div>
     <div class="c-pager"><button type="button" data-prev aria-label="Предыдущая страница">‹</button><span data-pos></span><button type="button" data-next aria-label="Следующая страница">›</button>
@@ -41,7 +44,7 @@ export function mountCirv(root){
   const $=sel=>root.querySelector(sel)
   const pick={inlet:50,layout:'single',meter:0,fire:0,...read('cirv-pick',{})}
   let recent=read('cirv-recent',[]).filter(p=>schemeForPage(p))
-  let pdf,doc,loading,page=0,zoom=0,drawSeq=0
+  let pdf,doc,loading,page=0,zoom=0,drawSeq=0,mode=localStorage.getItem('cirv-mode')||'text'
 
   function renderPick(){
     const inlets=[...new Set(schemes.map(s=>s.inlet))].sort((a,b)=>a-b)
@@ -115,8 +118,25 @@ export function mountCirv(root){
     $('[data-prev]').disabled=page===1;$('[data-next]').disabled=page===PAGES
     $('[data-zoomout]').disabled=zoom===0;$('[data-zoomin]').disabled=zoom===ZOOMS.length-1
     if(s){recent=[s.page,...recent.filter(p=>p!==s.page)].slice(0,5);localStorage.setItem('cirv-recent',JSON.stringify(recent))}
+    const t=sheets[page],asText=!!t&&mode==='text'
+    $('[data-mode]').hidden=!t
+    if(t)$('[data-mode]').replaceChildren(...[['text','Текст'],['scan','Скан']].map(([m,l])=>chip(l,m===mode,()=>{mode=m;localStorage.setItem('cirv-mode',m);showPage(page)})))
+    $('[data-text]').hidden=!asText;$('[data-paper]').hidden=asText
+    for(const k of ['zoomin','zoomout'])$('[data-'+k+']').hidden=asText
+    if(asText){$('[data-text]').replaceChildren(...sheetText(t));drawSeq++;return}
     $('[data-paper]').scrollTo(0,0)
     draw().catch(e=>{$('[data-load]').hidden=false;$('[data-load] span').textContent='Альбом не открылся: '+e.message+'. Проверьте связь и откройте снова.'})
+  }
+  function sheetText(t){
+    const table=(head,rows,cls)=>el('div',{className:'c-scroll'},el('table',{className:cls},
+      el('thead',{},el('tr',{},...head.map(h=>el('th',{textContent:h})))),
+      el('tbody',{},...rows.map(r=>el('tr',{},...r.map(c=>el('td',{textContent:String(c)})))))))
+    return [el('p',{className:'c-sheet-title',textContent:t.title}),
+      el('h3',{textContent:'Перечень элементов'}),table(['Поз.','Наименование','Кол.'],t.items,'c-items'),
+      t.itemsNote?el('p',{className:'c-hint',textContent:t.itemsNote}):null,
+      ...t.tables.flatMap(x=>[el('h3',{textContent:x.title}),table(x.head,x.rows,'c-dims')]),
+      el('h3',{textContent:'Технические требования'}),el('ul',{className:'c-notes'},...t.notes.map(n=>el('li',{textContent:n}))),
+      el('p',{className:'c-hint',textContent:'Перепечатано со скана. При сомнении сверьте с вкладкой «Скан».'})].filter(Boolean)
   }
   // Each page is its own history entry, so the phone's Back button walks back to the picker.
   const go=n=>{location.hash='#library/'+n}

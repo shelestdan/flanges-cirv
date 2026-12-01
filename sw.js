@@ -2,7 +2,7 @@
 // Every cached file is refreshed in the background, so a new deploy reaches the phone on the next visit.
 const CACHE = 'flanges-cirv-8'
 const CORE = ['./','index.html','app.mjs?v=8','style.css?v=8','measures.css?v=8','cirv.css?v=8','app.webmanifest','icon.png','icon-192.png',
-  'catalog.mjs','dimensions.json','measures.mjs','cirv.mjs','cirv-catalog.mjs','vendor/pdf.min.mjs','vendor/pdf.worker.min.mjs']
+  'catalog.mjs','dimensions.json','measures.mjs','cirv.mjs','cirv-catalog.mjs','cirv-text.mjs','vendor/pdf.min.mjs','vendor/pdf.worker.min.mjs']
 
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const cache=await caches.open(CACHE)

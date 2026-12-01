@@ -40,13 +40,17 @@ const base=process.env.CIRV_BASE_URL||'http://127.0.0.1:8342/'
   await p.waitForFunction(()=>document.querySelector('[data-paper] canvas').width>300,null,{timeout:180000})
   await p.locator('[data-switch] button',{hasText:'Перечень'}).click()
   await p.locator('[data-title]').getByText('Перечень · лист 17').waitFor()
+  await p.locator('[data-text] .c-dims').getByText('185').first().waitFor()
+  await p.locator('[data-mode] button',{hasText:'Скан'}).click()
+  await p.waitForFunction(()=>!document.querySelector('[data-paper]').hidden)
+  await p.locator('[data-mode] button',{hasText:'Текст'}).click()
   await p.goBack();await p.locator('[data-title]').getByText('Схема · лист 16').waitFor()
   await p.locator('[data-back]').click();await p.locator('[data-recent] .c-card',{hasText:'Лист 16'}).waitFor()
   await noOverflow('cirv')
 
   // Offline restart: wheel and the album page opened before.
   await p.waitForTimeout(3000)
-  await ctx.setOffline(true);await p.goto(base+'#library/17')
+  await ctx.setOffline(true);await p.goto(base+'#library/16')
   await p.waitForFunction(()=>document.querySelector('[data-paper] canvas').width>300)
   await p.locator('#flanges').click();await p.locator('#dnChips button').first().waitFor()
   assert.deepEqual(errors,[])

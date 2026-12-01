@@ -16,3 +16,15 @@
 .c-pager button{min-width:48px;font-size:1.2rem}
 .c-pager [data-zoomout]{margin-left:auto}
 @media(max-width:760px){.c-paper{margin:0 -12px;border-radius:0;max-height:calc(100vh - 260px)}.c-pager{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));background:var(--bg);padding:6px 0}}
+.c-mode{margin:0 0 10px}
+.c-text{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px}
+.c-text h3{font-size:1rem;margin:18px 0 8px;color:var(--accent)}
+.c-sheet-title{margin:0;font-weight:600}
+.c-scroll{overflow-x:auto}
+.c-text table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.c-text th,.c-text td{padding:8px 6px;border-bottom:1px solid #e1e8e3;text-align:left;vertical-align:top}
+.c-text th{font-size:.78rem;color:var(--muted);font-weight:600}
+.c-items td:first-child,.c-items td:last-child{white-space:nowrap;font-weight:650}.c-items td:last-child,.c-items th:last-child{text-align:right}
+.c-dims td,.c-dims th{text-align:center}.c-dims td{font-size:1.05rem}
+.c-notes{list-style:none;padding:0;margin:0}.c-notes li{margin:0 0 8px}
+.c-hint{color:var(--muted);font-size:.85rem;margin:8px 0 0}
