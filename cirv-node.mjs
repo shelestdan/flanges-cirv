@@ -1,21 +1,22 @@
+import {drawScheme} from './cirv-draw.mjs'
 // Digital ЦИРВ nodes: each scheme is a chain of modules read off the drawing, flowing from the inlet to the network.
 // Row = 'kind pos length'. Names come from the transcribed specification (cirv-text) by position;
 // L₁/L₂ come from its Табл. 1 for the chosen meter. A parallel block lists its lines by name.
-// Lengths ending in * are «уточнить по месту» (** on the drawing). Text after ~ is a fitter's note.
+// '@…' tokens and a 4th field are drawing geometry only (see cirv-draw.mjs). Lengths ending in * are «уточнить по месту» (** on the drawing). Text after ~ is a fitter's note.
 // spans sum chain rows from..to (0-based, inclusive) plus a 3 mm gasket at every joint (1* on the drawing);
 // edges counts the gaskets at the span's own ends when it is measured flange to flange.
 export const nodes={
  16:{in:'Ввод Ду 50 · ось ввода в 400 мм от стены (по месту)',out:'В сеть объекта Ду 50',
-  chain:['pipe 2 160*','pipe 1 300*','bend 3 125','valve 4 180','filter 12 200…230','pds - L1','meter 5-9 L','pps - L2','valve 4 180',
+  chain:['@U','pipe 2 160*','pipe 1 300*','bend 3 125 R','valve 4 180','filter 12 200…230','pds - L1','meter 5-9 L','pps - L2','valve 4 180',
    'check 10 230 ~При одном водопроводном вводе на объект не ставится (прим. 6)'],
   spans:[{label:'Между фланцами задвижек',from:4,to:7,edges:2,drawn:1035},{label:'От оси ввода до выходного фланца клапана',from:2,to:9}]},
  // Both lines run tee axis to tee axis, so A (поз. 15) is what makes the fire line as long as the domestic one:
  // 985** = L₁+L+L₂+A + 5 gaskets checks out against 1650** to within 1 mm.
- 20:{in:'Ввод Ду 50 · ось ввода в 400 мм от стены (по месту)',out:'В сеть объекта Ду 50',
-  chain:['pipe 2 160*','pipe 1 300*','tee 11 125',{
-   'Пожарно-резервная линия':['bend 3 125','valve 4 180','pds - L1','meter 5-9 L','pps - L2','pipe 15 A','evalve 13 230','bend 3 125'],
-   'Хозяйственно-питьевая линия':['bend 3 125','valve 4 180','filter 14 200…230','pds - L1','meter 5-8 L','pps - L2','valve 4 180','bend 3 125']},
-  'tee 11 125','bend 3 125','check 10 230 ~При одном водопроводном вводе на объект не ставится (прим. 6)'],
+ 20:{in:'Ввод Ду 50 · ось ввода в 400 мм от стены (по месту)',out:'В сеть объекта Ду 50',balls:'down',
+  chain:['@U','pipe 2 160*','pipe 1 300*','tee 11 125',{
+   'Пожарно-резервная линия':['@U','@125','bend 3 125 R','valve 4 180','pds - L1','meter 5-9 L','pps - L2','pipe 15 A','evalve 13 230','bend 3 125 D','@125'],
+   'Хозяйственно-питьевая линия':['@R','bend 3 125 (','valve 4 180','filter 14 200…230','pds - L1','meter 5-8 L','pps - L2','valve 4 180','bend 3 125 )']},
+  'tee 11 125 D','bend 3 125 R','check 10 230 ~При одном водопроводном вводе на объект не ставится (прим. 6)'],
   spans:[{label:'Хоз.-питьевая линия, от оси до оси тройников',line:'Хозяйственно-питьевая линия',from:0,to:7,drawn:1650},
    {label:'Пожарная линия, между фланцами задвижек',line:'Пожарно-резервная линия',from:2,to:5,edges:2,drawn:985}],
   a:{line:'Пожарно-резервная линия',equals:'Хозяйственно-питьевая линия'}},
@@ -66,8 +67,9 @@ export function renderNode(def,spec,state,save){
  const table=spec?.tables.find(t=>/ПДС/.test(t.head.join()))?.rows||[]
  const totals=el('div',{className:'n-totals'})
  // Lines: the main chain plus each branch of a parallel block. Each line keeps its own meter size.
- const lines={main:def.chain.filter(s=>typeof s==='string')}
- for(const step of def.chain)if(typeof step!=='string')Object.assign(lines,step)
+ const real=list=>list.filter(s=>typeof s==='string'&&s[0]!=='@')
+ const lines={main:real(def.chain)}
+ for(const step of def.chain)if(typeof step!=='string')for(const [k,v] of Object.entries(step))lines[k]=real(v)
  const picks={}
  for(const [where,list] of Object.entries(lines)){
   const m=list.map(r=>r.split(' ')).find(([k])=>k==='meter')
@@ -108,8 +110,30 @@ export function renderNode(def,spec,state,save){
  }
  const mm=n=>n.toLocaleString('ru')+' мм'
  const range=(lo,hi)=>lo===hi?mm(lo):lo.toLocaleString('ru')+'…'+mm(hi)
+ const drawBox=el('div',{className:'n-drawbox'})
+ // Tapping a balloon jumps to that position in the list below.
+ drawBox.onclick=e=>{
+  const pos=e.target.closest('.ball')?.dataset.pos
+  const row=pos&&[...listEl.querySelectorAll('.n-pos')].find(b=>b.textContent===pos)?.closest('li')
+  if(!row)return
+  row.scrollIntoView({behavior:'smooth',block:'center'})
+  row.classList.remove('n-hit');void row.offsetWidth;row.classList.add('n-hit')
+ }
+ const mid=v=>{const [x,y=x]=String(v).replace('*','').split('…').map(Number);return (x+y)/2}
+ function drawing(A){
+  // Unknown L is drawn at a typical 260 mm; A closes the fire line onto the domestic one, as on the sheet.
+  const draw=(line,len)=>{const {pick,dims}=picks[line]
+   return len==='L1'?Number(dims?.[1]||295):len==='L2'?Number(dims?.[2]||185):len==='L'?state['L'+pick?.dn]||260:len==='A'?0:mid(len)}
+  let Adraw=0
+  if(def.a){const sum=line=>lines[line].reduce((t,r)=>t+draw(line,r.split(' ')[2]),0);Adraw=Math.max(60,sum(def.a.equals)-sum(def.a.line))}
+  drawBox.innerHTML=drawScheme(def,(line,t)=>{
+   const [kind,pos,len]=t.split(' ~')[0].split(' '),{pick,dims}=picks[line],L=state['L'+pick?.dn]
+   const label=len==='L1'?'L₁='+(dims?.[1]??''):len==='L2'?'L₂='+(dims?.[2]??''):len==='L'?(L?'L='+L:'L'):len==='A'?(A?'A='+A.join('…'):'A'):len.replace('*','**')
+   return {mm:len==='A'?Adraw:draw(line,len),label,pos:kind==='meter'?pick?.pos:pos==='-'?'':pos}
+  })
+ }
  function drawTotals(){
-  if(!def.spans)return
+  if(!def.spans)return drawing(null)
   // A closes the fire line to the domestic line's tee-to-tee length.
   let A=null
   if(def.a){
@@ -126,17 +150,20 @@ export function renderNode(def,spec,state,save){
   if(def.a)out.push(el('div',{className:'n-total n-a'},el('span',{textContent:'Размер A, патрубок поз. 15'}),
    el('b',{textContent:A?range(...A):'—'}),
    el('small',{textContent:A?'чтобы пожарная линия совпала с хоз.-питьевой по оси тройников':'введите L обоих счётчиков — посчитаю A'})))
+  drawing(A)
   totals.replaceChildren(el('h3',{textContent:'Длины по оси'}),...out,
    el('p',{className:'c-hint',textContent:'С учётом прокладок по '+GASKET+' мм на каждом стыке. Фильтр 200…230 мм — длина зависит от модели.'}))
  }
  const mainRows=rows('main')
  const out=[el('li',{className:'n-in',textContent:'↑ '+def.in})]
  for(const step of def.chain){
-  if(typeof step==='string'){out.push(mainRows.shift());continue}
+  if(typeof step==='string'){if(step[0]!=='@')out.push(mainRows.shift());continue}
   for(const name of Object.keys(step))out.push(el('li',{className:'n-branch'},el('p',{textContent:name}),el('ol',{className:'n-list'},...rows(name))))
  }
  out.push(el('li',{className:'n-in',textContent:'→ '+def.out}))
  drawTotals()
- return [el('ol',{className:'n-list n-root'},...out),totals,
+ const listEl=el('ol',{className:'n-list n-root'},...out)
+ return [drawBox,el('p',{className:'c-hint n-swipe',textContent:'Чертёж листается вбок, на повёрнутом телефоне видно целиком. Нажмите номер позиции — покажу её в спецификации.'}),
+  el('h3',{textContent:'Спецификация по ходу воды'}),listEl,totals,
   el('p',{className:'c-hint',textContent:'Порядок элементов и длины — с листа альбома; при сомнении сверьте с вкладкой «Скан».'})]
 }
