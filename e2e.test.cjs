@@ -44,6 +44,12 @@ const base=process.env.CIRV_BASE_URL||'http://127.0.0.1:8342/'
   await p.getByRole('spinbutton',{name:'L счётчика Ду 25 по паспорту'}).fill('200')
   await p.locator('.n-total b').first().getByText('935…965 мм').waitFor()
   await noOverflow('node')
+  // Sheet 20: two lines, A closes the fire line to the domestic one.
+  await p.evaluate(()=>{location.hash='#library/20'})
+  await p.getByRole('spinbutton',{name:'L счётчика Ду 50 по паспорту'}).fill('300')
+  await p.getByRole('spinbutton',{name:'L счётчика Ду 40 по паспорту'}).fill('200')
+  await p.locator('.n-a b').getByText('50…80 мм').waitFor()
+  await p.goBack()
   await p.locator('[data-mode] button',{hasText:'Скан'}).click()
   await loaded()
   // Pinch-free zoom path: the + button and double click both enlarge the sheet.

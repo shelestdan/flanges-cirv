@@ -9,11 +9,16 @@ export const nodes={
   chain:['pipe 2 160*','pipe 1 300*','bend 3 125','valve 4 180','filter 12 200…230','pds - L1','meter 5-9 L','pps - L2','valve 4 180',
    'check 10 230 ~При одном водопроводном вводе на объект не ставится (прим. 6)'],
   spans:[{label:'Между фланцами задвижек',from:4,to:7,edges:2,drawn:1035},{label:'От оси ввода до выходного фланца клапана',from:2,to:9}]},
+ // Both lines run tee axis to tee axis, so A (поз. 15) is what makes the fire line as long as the domestic one:
+ // 985** = L₁+L+L₂+A + 5 gaskets checks out against 1650** to within 1 mm.
  20:{in:'Ввод Ду 50 · ось ввода в 400 мм от стены (по месту)',out:'В сеть объекта Ду 50',
-  chain:['pipe 2 160*','pipe 1 300*','bend 3 125','tee 11 125',{
+  chain:['pipe 2 160*','pipe 1 300*','tee 11 125',{
    'Пожарно-резервная линия':['bend 3 125','valve 4 180','pds - L1','meter 5-9 L','pps - L2','pipe 15 A','evalve 13 230','bend 3 125'],
-   'Хозяйственно-питьевая линия':['valve 4 180','filter 14 200…230','pds - L1','meter 5-8 L','pps - L2','valve 4 180']},
-  'tee 11 125','bend 3 125','check 10 230 ~При одном водопроводном вводе на объект не ставится (прим. 6)']},
+   'Хозяйственно-питьевая линия':['bend 3 125','valve 4 180','filter 14 200…230','pds - L1','meter 5-8 L','pps - L2','valve 4 180','bend 3 125']},
+  'tee 11 125','bend 3 125','check 10 230 ~При одном водопроводном вводе на объект не ставится (прим. 6)'],
+  spans:[{label:'Хоз.-питьевая линия, от оси до оси тройников',line:'Хозяйственно-питьевая линия',from:0,to:7,drawn:1650},
+   {label:'Пожарная линия, между фланцами задвижек',line:'Пожарно-резервная линия',from:2,to:5,edges:2,drawn:985}],
+  a:{line:'Пожарно-резервная линия',equals:'Хозяйственно-питьевая линия'}},
 }
 const GASKET=3
 
@@ -44,14 +49,14 @@ function meterChoices(range,items){
  return items.filter(([p])=>Number(p)>=a&&Number(p)<=b).map(([pos,name])=>({pos,name,dn:Number(name.match(/Ду\s*(\d+)/)?.[1])})).filter(m=>m.dn)
 }
 
-// "200…230" → [200,230]; L₁/L₂/L resolved for the chosen meter; null when still unknown.
-export function span(chain,from,to,dims,L,edges=0){
+// Sums rows from..to (0-based, inclusive) + gaskets; "200…230" → lo/hi. value(len) resolves L₁, L₂, L, A or returns null.
+export function span(list,from,to,value,edges=0){
  let lo=GASKET*(to-from+edges),hi=lo,unknown=false
- for(const r of chain.slice(from,to+1)){
-  const len=r.split(' ')[2]
-  const v=len==='L1'?dims?.[1]:len==='L2'?dims?.[2]:len==='L'?L:len
-  if(!v){unknown=true;continue}
-  const [a,b=a]=String(v).replace('*','').split('…').map(Number);lo+=a;hi+=b
+ for(const r of list.slice(from,to+1)){
+  const len=r.split(' ~')[0].split(' ')[2]
+  const v=/^\d/.test(len)?len:value(len)
+  if(v==null){unknown=true;continue}
+  const [x,y=x]=String(v).replace('*','').split('…').map(Number);lo+=x;hi+=y
  }
  return {lo,hi,unknown}
 }
@@ -60,14 +65,21 @@ export function renderNode(def,spec,state,save){
  const items=spec?.items||[]
  const table=spec?.tables.find(t=>/ПДС/.test(t.head.join()))?.rows||[]
  const totals=el('div',{className:'n-totals'})
- let mainDims,mainPick
- function rows(list,where){
-  const choices=list.map(r=>r.split(' ')).find(([k])=>k==='meter')
-  const opts=choices?meterChoices(choices[1],items):[]
-  const pick=opts.find(m=>m.dn===state[where])||opts[opts.length-1]
-  const dims=table.find(r=>Number(r[0])===pick?.dn)
-  if(where==='main'){mainDims=dims;mainPick=pick}
-  return list.map(r=>{
+ // Lines: the main chain plus each branch of a parallel block. Each line keeps its own meter size.
+ const lines={main:def.chain.filter(s=>typeof s==='string')}
+ for(const step of def.chain)if(typeof step!=='string')Object.assign(lines,step)
+ const picks={}
+ for(const [where,list] of Object.entries(lines)){
+  const m=list.map(r=>r.split(' ')).find(([k])=>k==='meter')
+  const opts=m?meterChoices(m[1],items):[]
+  const pick=opts.find(o=>o.dn===state[where])||opts[opts.length-1]
+  picks[where]={opts,pick,dims:table.find(r=>Number(r[0])===pick?.dn)}
+ }
+ const value=where=>len=>{const {pick,dims}=picks[where]
+  return len==='L1'?dims?.[1]:len==='L2'?dims?.[2]:len==='L'?state['L'+pick?.dn]:null}
+ function rows(where){
+  const {opts,pick,dims}=picks[where]
+  return lines[where].map(r=>{
    const [head,note]=r.split(' ~')
    const [kind,pos,len='']=head.split(' ')
    const site=len.endsWith('*'),v=len.replace('*','')
@@ -75,7 +87,7 @@ export function renderNode(def,spec,state,save){
    if(kind==='meter'){name=pick?.name||name;length='L — монтажная длина по паспорту счётчика'}
    if(v==='L1')length=dims?'L₁ = '+dims[1]+' мм':'L₁'
    if(v==='L2')length=dims?'L₂ = '+dims[2]+' мм':'L₂'
-   if(v==='A')length='A — по месту'
+   if(v==='A')length=def.a?'A — по месту, расчёт ниже':'A — по месту'
    if(/^\d/.test(length))length+=' мм'+(site?' · уточнить по месту':'')
    const shownPos=kind==='meter'?pick?.pos:pos!=='-'?pos:''
    const row=el('li',{className:'n-row k-'+kind},symbol(kind),el('b',{className:'n-pos',textContent:shownPos||''}),
@@ -85,30 +97,43 @@ export function renderNode(def,spec,state,save){
    const seg=opts.length<2?null:el('div',{className:'seg seg-small n-meters'},...opts.map(m=>{
     const b=el('button',{type:'button',textContent:'Ду '+m.dn,className:m===pick?'active':''});b.setAttribute('aria-pressed',m===pick)
     b.onclick=()=>{state[where]=m.dn;save(true)};return b}))
-   // Only the main line feeds the totals, so only it asks for L.
-   const input=where!=='main'||!def.spans?null:el('label',{className:'n-L'},'L счётчика Ду '+pick.dn+' по паспорту',
+   // L is the same for every meter of one size, so it is kept per Ду, not per line.
+   const input=!def.spans?null:el('label',{className:'n-L'},'L счётчика Ду '+pick.dn+' по паспорту',
     el('span',{className:'ft-unit'},el('input',{type:'number',inputMode:'numeric',min:1,value:state['L'+pick.dn]||'',
-     oninput:e=>{state['L'+pick.dn]=Number(e.target.value)||undefined;save(false);drawTotals()}}),el('small',{textContent:'мм'})))
+     name:'L'+pick.dn,
+     oninput:e=>{state['L'+pick.dn]=Number(e.target.value)||undefined;save(false);drawTotals()
+      for(const i of document.getElementsByName(e.target.name))if(i!==e.target)i.value=e.target.value}}),el('small',{textContent:'мм'})))
    return el('li',{className:'n-meter'},row,seg,input)
   })
  }
+ const mm=n=>n.toLocaleString('ru')+' мм'
+ const range=(lo,hi)=>lo===hi?mm(lo):lo.toLocaleString('ru')+'…'+mm(hi)
  function drawTotals(){
   if(!def.spans)return
-  const mm=n=>n.toLocaleString('ru')+' мм',L=state['L'+mainPick?.dn]
-  totals.replaceChildren(el('h3',{textContent:'Длины по оси'}),...def.spans.map(sp=>{
-   const {lo,hi,unknown}=span(main,sp.from,sp.to,mainDims,L,sp.edges)
-   const value=(lo===hi?mm(lo):lo.toLocaleString('ru')+'…'+mm(hi))+(unknown?' + L':'')
-   return el('div',{className:'n-total'},el('span',{textContent:sp.label}),el('b',{textContent:value}),
+  // A closes the fire line to the domestic line's tee-to-tee length.
+  let A=null
+  if(def.a){
+   const full=lines[def.a.equals],fire=lines[def.a.line],v=value(def.a.line)
+   const target=span(full,0,full.length-1,value(def.a.equals)),known=span(fire,0,fire.length-1,len=>len==='A'?0:v(len))
+   if(!target.unknown&&!known.unknown)A=[target.lo-known.lo,target.hi-known.hi]
+  }
+  const resolve=line=>len=>len==='A'?A&&A.join('…'):value(line)(len)
+  const out=def.spans.map(sp=>{
+   const line=sp.line||'main',{lo,hi,unknown}=span(lines[line],sp.from,sp.to,resolve(line),sp.edges)
+   return el('div',{className:'n-total'},el('span',{textContent:sp.label}),el('b',{textContent:range(lo,hi)+(unknown?' + L':'')}),
     sp.drawn?el('small',{textContent:'на чертеже '+sp.drawn+' мм, уточнить по месту'}):null)
-  }),el('p',{className:'c-hint',textContent:'С учётом прокладок по '+GASKET+' мм на каждом стыке. Фильтр 200…230 мм — длина зависит от модели.'}))
+  })
+  if(def.a)out.push(el('div',{className:'n-total n-a'},el('span',{textContent:'Размер A, патрубок поз. 15'}),
+   el('b',{textContent:A?range(...A):'—'}),
+   el('small',{textContent:A?'чтобы пожарная линия совпала с хоз.-питьевой по оси тройников':'введите L обоих счётчиков — посчитаю A'})))
+  totals.replaceChildren(el('h3',{textContent:'Длины по оси'}),...out,
+   el('p',{className:'c-hint',textContent:'С учётом прокладок по '+GASKET+' мм на каждом стыке. Фильтр 200…230 мм — длина зависит от модели.'}))
  }
- // The main line keeps one meter size; each branch of a parallel block keeps its own.
- const main=def.chain.filter(s=>typeof s==='string')
- const mainRows=rows(main,'main')
+ const mainRows=rows('main')
  const out=[el('li',{className:'n-in',textContent:'↑ '+def.in})]
  for(const step of def.chain){
   if(typeof step==='string'){out.push(mainRows.shift());continue}
-  for(const [name,list] of Object.entries(step))out.push(el('li',{className:'n-branch'},el('p',{textContent:name}),el('ol',{className:'n-list'},...rows(list,name))))
+  for(const name of Object.keys(step))out.push(el('li',{className:'n-branch'},el('p',{textContent:name}),el('ol',{className:'n-list'},...rows(name))))
  }
  out.push(el('li',{className:'n-in',textContent:'→ '+def.out}))
  drawTotals()
