@@ -1,5 +1,6 @@
 import {schemes,findSchemes,schemeForPage,layoutNames} from './cirv-catalog.mjs'
 import {sheets} from './cirv-text.mjs'
+import {nodes,renderNode} from './cirv-node.mjs'
 
 const PAGES=433
 const MAX_SCALE=4
@@ -48,6 +49,7 @@ export function mountCirv(root){
   const $=sel=>root.querySelector(sel)
   const pick={inlet:50,layout:'single',meter:0,fire:0,...read('cirv-pick',{})}
   let recent=read('cirv-recent',[]).filter(p=>schemeForPage(p))
+  const meters={}
   let page=0,scale=1,rotated=localStorage.getItem('cirv-rotate')==='1',rotUrl='',mode=localStorage.getItem('cirv-mode')||'text'
 
   function renderPick(){
@@ -124,12 +126,13 @@ export function mountCirv(root){
     $('[data-pos]').textContent=page+' / '+PAGES
     $('[data-prev]').disabled=page===1;$('[data-next]').disabled=page===PAGES
     if(s){recent=[s.page,...recent.filter(p=>p!==s.page)].slice(0,5);localStorage.setItem('cirv-recent',JSON.stringify(recent))}
-    const t=sheets[page],asText=!!t&&mode==='text'
-    $('[data-mode]').hidden=!t
-    if(t)$('[data-mode]').replaceChildren(...[['text','Текст'],['scan','Скан']].map(([m,l])=>chip(l,m===mode,()=>{mode=m;localStorage.setItem('cirv-mode',m);showPage(page)})))
+    const node=nodes[page],t=sheets[page],asText=!!(t||node)&&mode==='text'
+    $('[data-mode]').hidden=!(t||node)
+    if(t||node)$('[data-mode]').replaceChildren(...[['text','Цифровой'],['scan','Скан']].map(([m,l])=>chip(l,m===mode,()=>{mode=m;localStorage.setItem('cirv-mode',m);showPage(page)})))
     $('[data-text]').hidden=!asText;$('[data-paper]').hidden=asText
     for(const k of ['zoomin','zoomout'])$('[data-'+k+']').hidden=asText
     $('.c-gesture').hidden=asText
+    if(asText&&node){const draw=()=>$('[data-text]').replaceChildren(...renderNode(node,sheets[s.specPage],meters,draw));draw();return}
     if(asText){$('[data-text]').replaceChildren(...sheetText(t));return}
     const im=$('[data-img]')
     $('[data-load]').hidden=true
