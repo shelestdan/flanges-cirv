@@ -1,6 +1,8 @@
+import {dimensions16} from './sheet16.mjs'
 import {drawScheme} from './cirv-draw.mjs'
 import {composition20} from './sheet20-composition.mjs'
 import {dimensions20} from './sheet20-dimensions.mjs'
+import {composition18,dimensions18} from './sheet18.mjs'
 // Digital ЦИРВ nodes: each scheme is a chain of modules read off the drawing, flowing from the inlet to the network.
 // Row = 'kind pos length'. Names come from the transcribed specification (cirv-text) by position;
 // L₁/L₂ come from its Табл. 1 for the chosen meter. A parallel block lists its lines by name.
@@ -12,6 +14,10 @@ export const nodes={
   chain:['@U','pipe 2 160*','pipe 1 300*','bend 3 125 R','valve 4 180','filter 12 200…230','pds - L1','meter 5-9 L','pps - L2','valve 4 180',
    'check 10 230 ~При одном водопроводном вводе на объект не ставится (прим. 6)'],
   spans:[{label:'Между фланцами задвижек',from:4,to:7,edges:2,drawn:1035},{label:'От оси ввода до выходного фланца клапана',from:2,to:9}]},
+ 18:{in:'Ввод Ду 50 · ось ввода в 400 мм от стены (по месту)',out:'В сеть объекта Ду 50',
+  chain:['@U','pipe 2 160*','pipe 1 300*','bend 3 125 R','valve 4 180','filter 5 380','meter 6 L','pipe 7 A','valve 4 180',
+   'check 10 230 ~При одном водопроводном вводе на объект не ставится (прим. 5)'],
+  spans:[{label:'Между фланцами задвижек',from:4,to:6,edges:2,drawn:1035}]},
  // Both lines run tee axis to tee axis, so A (поз. 15) is what makes the fire line as long as the domestic one:
  // 985** = L₁+L+L₂+A + 5 gaskets checks out against 1650** to within 1 mm.
  20:{in:'Ввод Ду 50 · ось ввода в 400 мм от стены (по месту)',out:'В сеть объекта Ду 50',balls:'down',
@@ -79,14 +85,14 @@ export function renderNode(def,spec,state,save){
   const pick=opts.find(o=>o.dn===state[where])||opts[opts.length-1]
   picks[where]={opts,pick,dims:table.find(r=>Number(r[0])===pick?.dn)}
  }
- const is20=def===nodes[20]
+ const is20=def===nodes[20],is18=def===nodes[18],twoViews=is18||is20||def===nodes[16]
  const lengthKey=(where,dn)=>is20?'L:'+where+':'+dn:'L'+dn
  const meterLength=(where,dn)=>{
   const n=state[lengthKey(where,dn)]
   return Number.isFinite(n)&&n>=1&&n<=Number.MAX_SAFE_INTEGER?n:null
  }
  const value=where=>len=>{const {pick,dims}=picks[where]
-  return len==='L1'?dims?.[1]:len==='L2'?dims?.[2]:len==='L'?meterLength(where,pick?.dn):null}
+  return len==='L1'?dims?.[1]:len==='L2'?dims?.[2]:len==='L'?meterLength(where,pick?.dn):len==='A'&&is18&&Number.isFinite(state.siteA)&&state.siteA>0?state.siteA:null}
  const lengthEditors=[]
  function rows(where){
   const {opts,pick,dims}=picks[where]
@@ -152,9 +158,9 @@ export function renderNode(def,spec,state,save){
  const fitButton=el('button',{type:'button',textContent:'Целиком'})
  const detailButton=el('button',{type:'button',textContent:'Крупно'})
  tools.append(fitButton,detailButton)
- let dimensionView=is20&&state.view20==='dimensions'
+ let dimensionView=twoViews&&state.view20==='dimensions'
  const modeTools=el('div',{className:'seg n-view-mode'})
- modeTools.setAttribute('role','group');modeTools.setAttribute('aria-label','Вид листа 20')
+ modeTools.setAttribute('role','group');modeTools.setAttribute('aria-label','Вид чертежа')
  const composeButton=el('button',{type:'button',textContent:'Состав'})
  const dimensionsButton=el('button',{type:'button',textContent:'Размеры'})
  modeTools.append(composeButton,dimensionsButton)
@@ -177,14 +183,30 @@ export function renderNode(def,spec,state,save){
   finder.append(group)
  }
  const passports=el('div',{className:'n-passports'})
+ let sitePanel=null
  function placeEditors(){
   passports.hidden=!dimensionView
   passports.replaceChildren()
   for(const {where,editor,meterRow} of lengthEditors){
    if(dimensionView){
-    const group=el('div',{},el('strong',{textContent:where}),editor)
+    const group=el('div',{},el('strong',{textContent:is18?'Турбинный счётчик':where}),editor)
     passports.append(group)
    }else meterRow.append(editor)
+  }
+  if(sitePanel)passports.append(sitePanel)
+ }
+ const siteA=is18?el('input',{type:'number',inputMode:'decimal',min:'0',step:'any',value:value('main')('A')??''}):null
+ if(siteA){
+  const siteField=el('label',{className:'n-L'},'A патрубка поз. 7 по месту, мм',siteA)
+  const error=el('small',{className:'n-input-note',textContent:'Введите положительную измеренную длину.',hidden:true})
+  sitePanel=el('div',{},el('strong',{textContent:'Регулируемый патрубок'}),siteField,error)
+
+  siteA.oninput=()=>{
+   const a=siteA.valueAsNumber,ok=Number.isFinite(a)&&a>0&&a<=Number.MAX_SAFE_INTEGER
+   state.siteA=ok?a:null
+   error.hidden=!siteA.validity.badInput&&(siteA.value===''||ok)
+   siteA.setAttribute('aria-invalid',String(!error.hidden))
+   save(false);drawTotals()
   }
  }
  const help=el('p',{className:'c-hint n-swipe'})
@@ -193,8 +215,8 @@ export function renderNode(def,spec,state,save){
   detailButton.setAttribute('aria-pressed',detail)
   drawBox.classList.toggle('n-detail',detail)
   drawBox.tabIndex=detail?0:-1
-  if(is20&&dimensionView)help.textContent=detail?'Перемещайте вид в пределах чертежа. Размеры в миллиметрах.':'План без масштаба. Для чтения цепей выберите «Крупно».'
-  else if(is20)help.textContent=detail?'Двигайте чертёж. Нажмите номер, чтобы открыть деталь.':'Выберите деталь в списке или нажмите «Крупно», чтобы открыть её по номеру.'
+  if(twoViews&&dimensionView)help.textContent=detail?'Перемещайте вид в пределах чертежа. Размеры в миллиметрах.':'План без масштаба. Для чтения цепей выберите «Крупно».'
+  else if(twoViews)help.textContent=detail?'Двигайте чертёж. Нажмите номер, чтобы открыть деталь.':'Выберите деталь в списке или нажмите «Крупно», чтобы открыть её по номеру.'
   else help.textContent=detail?'Двигайте чертёж. Номер на выноске открывает деталь в списке.':'Чтобы прочитать размеры, выберите «Крупно».'
   if(!detail)drawBox.scrollTo(0,0)
  }
@@ -224,7 +246,7 @@ export function renderNode(def,spec,state,save){
  function revealRow(ball){
   const row=Array.from(listEl.querySelectorAll('.n-row')).find(r=>r.dataset.row===ball.dataset.row)
   if(!row)return
-  if(is20)markPosition(ball)
+  if(twoViews)markPosition(ball)
   activeRow?.classList.remove('n-hit');activeRow=row
   row.append(back);row.classList.add('n-hit')
   row.focus({preventScroll:true});row.scrollIntoView({block:'center',behavior:'instant'})
@@ -246,31 +268,35 @@ export function renderNode(def,spec,state,save){
    const [kind,pos,len]=token.split(' ~')[0].split(' '),pick=picks[line].pick
    const v=value(line)(len)
    const variable=['L1','L2','L','A'].includes(len)
-   const mm=len==='A'?(A&&A[0]===A[1]?A[0]:null):variable?(v==null?null:Number(v)):
+   const mm=len==='A'&&!is18?(A&&A[0]===A[1]?A[0]:null):variable?(v==null?null:Number(v)):
     /^\d+(?:\*)?$/.test(len)?Number(len.replace('*','')):null
    const name={L1:'L₁',L2:'L₂',L:'L',A:'A'}[len]
    const label=len==='A'&&A?'A='+A.join('…'):variable?name+(mm==null?'':'='+mm):len.replace('*','**')
    return {mm,label,pos:kind==='meter'?pick?.pos:pos==='-'?'':pos}
   }
-  if(is20){
-   composeButton.setAttribute('aria-pressed',String(!dimensionView))
-   dimensionsButton.setAttribute('aria-pressed',String(dimensionView))
-   positionPicker.hidden=dimensionView
-   drawBox.innerHTML=(dimensionView?dimensions20:composition20)(def,info)
-   if(!dimensionView){
-    for(const ball of drawBox.querySelectorAll('.ball')){
-     const option=Array.from(finder.options).find(o=>o.value===ball.dataset.row)
-     if(option)ball.setAttribute('aria-label',option.text+', '+option.parentElement.label)
-    }
-    const current=[...drawBox.querySelectorAll('.ball')].find(b=>b.dataset.row===finder.value)
-    current?.classList.add('n-located')
-   }
+  composeButton.setAttribute('aria-pressed',String(!dimensionView))
+  dimensionsButton.setAttribute('aria-pressed',String(dimensionView))
+  positionPicker.hidden=dimensionView
+  if(is18||is20){
+   const renderDrawing=is18?(dimensionView?dimensions18:composition18):(dimensionView?dimensions20:composition20)
+   drawBox.innerHTML=renderDrawing(def,info)
+  }else if(dimensionView){
+   drawBox.innerHTML=dimensions16(def,info)
   }else{
-   // Sheet 16 retains its existing symbolic front-view layout.
+   // The front elevation shows component positions. Its illustrative widths
+   // do not supply dimension values for the separate plan or calculations.
    drawBox.innerHTML=drawScheme(def,(line,token)=>{
     const record=info(line,token),len=token.split(' ')[2]
-    return {...record,mm:record.mm??(len==='L'?260:mid(len))}
+    return {...record,label:'',mm:record.mm??(len==='L'?260:mid(len))}
    })
+  }
+  if(!dimensionView){
+   for(const ball of drawBox.querySelectorAll('.ball')){
+    const option=Array.from(finder.options).find(o=>o.value===ball.dataset.row)
+    if(option)ball.setAttribute('aria-label',option.text+', '+option.parentElement.label)
+   }
+   const current=[...drawBox.querySelectorAll('.ball')].find(b=>b.dataset.row===finder.value)
+   current?.classList.add('n-located')
   }
   const svg=drawBox.querySelector('svg')
   drawBox.style.setProperty('--detail-width',Math.ceil(svg.viewBox.baseVal.width*(Number(svg.dataset.detailScale)||0.5))+'px')
@@ -289,11 +315,11 @@ export function renderNode(def,spec,state,save){
     else aHint=hi<=0?'Для введённых длин нет положительного размера A. Проверьте длины счётчиков и компоновку по листу.':'Часть диапазона A неположительна. Уточните фактическую длину фильтра и проверьте размер по месту.'
    }
   }
-  const resolve=line=>len=>len==='A'?A&&A.join('…'):value(line)(len)
+  const resolve=line=>len=>len==='A'&&!is18?A&&A.join('…'):value(line)(len)
   const out=def.spans.map(sp=>{
    const line=sp.line||'main',{lo,hi,unknown}=span(lines[line],sp.from,sp.to,resolve(line),sp.edges)
    const needsA=unknown&&lines[line].slice(sp.from,sp.to+1).some(r=>r.split(' ')[2]==='A')
-   const result=needsA?'После уточнения A':range(lo,hi)+(unknown?' + L':'')
+   const result=is18&&unknown?'Введите L и A':needsA?'После уточнения A':range(lo,hi)+(unknown?' + L':'')
    return el('div',{className:'n-total'},el('span',{textContent:sp.label}),el('b',{textContent:result}),
     sp.drawn?el('small',{textContent:'на чертеже '+sp.drawn+' мм, уточнить по месту'}):null)
   })
@@ -302,7 +328,7 @@ export function renderNode(def,spec,state,save){
    el('small',{textContent:aHint})))
   drawing(A)
   totals.replaceChildren(el('h3',{textContent:'Длины по оси'}),...out,
-   el('p',{className:'c-hint',textContent:'С учётом прокладок по '+GASKET+' мм на каждом стыке. Фильтр 200…230 мм — длина зависит от модели.'}))
+   el('p',{className:'c-hint',textContent:'С учётом прокладок по '+GASKET+' мм на каждом стыке.'+(is18?' ФС — 380 мм.':' Фильтр 200…230 мм — длина зависит от модели.')}))
  }
  const mainRows=rows('main')
  const out=[el('li',{className:'n-in',textContent:'↑ '+def.in})]
@@ -313,8 +339,8 @@ export function renderNode(def,spec,state,save){
  out.push(el('li',{className:'n-in',textContent:'→ '+def.out}))
  drawTotals()
  const listEl=el('ol',{className:'n-list n-root'},...out)
- if(is20)placeEditors()
- return [...(is20?[modeTools,positionPicker]:[]),tools,drawBox,help,...(is20?[passports]:[]),
+ if(twoViews){placeEditors()}
+ return [...(twoViews?[modeTools,positionPicker]:[]),tools,drawBox,help,...(twoViews?[passports]:[]),
   el('h3',{textContent:'Спецификация по ходу воды'}),listEl,totals,
   el('p',{className:'c-hint',textContent:'Порядок элементов и длины — с листа альбома; проверить обозначения можно в оригинале.'})]
 }

@@ -37,16 +37,20 @@ const base=process.env.CIRV_BASE_URL||'http://127.0.0.1:8342/'
   await p.locator('#designation').getByText('Ду 200 · Ру 10').waitFor()
   await noOverflow('measure')
 
-  // CIRV demo: only the finished digital sheets are listed.
+  // CIRV demo: the full catalogue includes the reference sheets.
   await p.locator('#albums').click()
   await p.locator('[data-results] .c-card').first().waitFor()
-  assert.equal(await p.locator('[data-results] .c-card').count(),2)
+  assert.ok(await p.locator('[data-results] .c-card').count()>3)
   await p.locator('.c-card',{hasText:'Лист 16'}).first().click()
   // Digital scheme: picking Ду 25 fills L₂ = 225 from Табл. 1.
   await p.locator('.n-meters button',{hasText:'Ду 25'}).click()
   await p.locator('.k-pps .n-len').getByText('L₂ = 225 мм').waitFor()
   await p.getByRole('spinbutton',{name:'L счётчика Ду 25 по паспорту'}).fill('200')
   await p.locator('.n-total b').first().getByText('935…965 мм').waitFor()
+  await p.getByRole('button',{name:'Размеры',exact:true}).click()
+  await p.locator('.n-draw.s20-plan').getByText('1035**',{exact:true}).waitFor()
+  await p.getByRole('button',{name:'Состав',exact:true}).click()
+  await p.locator('.n-draw .ball').first().waitFor()
   await noOverflow('node')
   // Sheet 20: two lines, A closes the fire line to the domestic one.
   await p.evaluate(()=>{location.hash='#library/20'})
@@ -65,16 +69,20 @@ const base=process.env.CIRV_BASE_URL||'http://127.0.0.1:8342/'
   await p.locator('[data-text] .c-dims').getByText('185').first().waitFor()
   await p.goBack();await p.locator('[data-title]').getByText('Схема · лист 16').waitFor()
   await p.locator('[data-back]').click();await p.locator('[data-results] .c-card',{hasText:'Лист 20'}).waitFor()
-  // Album pages that are not finished yet send you back to the list.
-  await p.evaluate(()=>{location.hash='#library/40'});await p.locator('[data-pick]:not([hidden])').waitFor()
+  // Additional sheets open their manually assembled digital model.
+  await p.evaluate(()=>{location.hash='#library/40'});await p.locator('.hand-workspace').waitFor()
   await noOverflow('cirv')
 
   // Offline restart: wheel and the album page opened before.
   await p.waitForTimeout(3000)
   await ctx.setOffline(true);await p.goto(base+'#library/16')
   await p.locator('.k-pps .n-len').getByText('L₂ = 225 мм').waitFor()
+  await p.goto(base+'#library/432')
+  await p.locator('.hand-model[viewBox]').waitFor()
+  await p.getByRole('button',{name:'Размеры',exact:true}).click()
+  await p.locator('.hand-model .hand-dimension').first().waitFor()
   await p.locator('#flanges').click();await p.locator('#dnChips button').first().waitFor()
   assert.deepEqual(errors,[])
-  console.log('Flange wheel, b − h, series, measures, CIRV demo list/digital node/drawing/spec/back/hidden pages, offline restart passed')
+  console.log('Flange wheel, b − h, series, measures, full CIRV list/digital node/drawing/spec/back, offline restart passed')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)})

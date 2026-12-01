@@ -52,6 +52,14 @@ const drawingStyles=`<style>
 .s20 .ball text,.s20 text.s20-line{text-anchor:middle}
 </style>`
 
+export function balloon(pos,row,x,y,cx,cy,description){
+   return `<g class="ball" role="button" tabindex="0" data-row="${row}" data-pos="${escape(pos)}" aria-label="${escape(description)}">
+     <title>${escape(description)}</title><path class="s20-lead" d="M${x} ${y}L${cx} ${cy}"/>
+     <circle class="s20-disc" cx="${cx}" cy="${cy}" r="14"/><text x="${cx}" y="${cy+5.5}">${escape(pos)}</text>
+     <circle class="ball-hit" cx="${cx}" cy="${cy}" r="17"/></g>`
+}
+export {pipe,joint,bonnet,meter,tap,check,drawingStyles}
+
 export function composition20(def,info){
  const branches=def.chain.find(step=>typeof step==='object')
  const actual=steps=>steps.filter(step=>typeof step==='string' && !step.startsWith('@'))
@@ -60,10 +68,7 @@ export function composition20(def,info){
    const token=lines[line][index]
    const {pos}=info(line,token)
    const description='Позиция '+pos+'. '+partNames[line][index]+', '+(line==='main'?'общий участок':line.toLowerCase())
-   return `<g class="ball" role="button" tabindex="0" data-row="${line}:${index}" data-pos="${escape(pos)}" aria-label="${escape(description)}">
-     <title>${escape(description)}</title><path class="s20-lead" d="M${x} ${y}L${cx} ${cy}"/>
-     <circle class="s20-disc" cx="${cx}" cy="${cy}" r="14"/><text x="${cx}" y="${cy+5.5}">${escape(pos)}</text>
-     <circle class="ball-hit" cx="${cx}" cy="${cy}" r="17"/></g>`
+   return balloon(pos,line+':'+index,x,y,cx,cy,description)
  }).join('')
  const upper=135, lower=235
  const assembly=[

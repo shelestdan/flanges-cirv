@@ -6,7 +6,7 @@
   "scripts": {
     "test": "node --test *.test.mjs",
     "start": "python3 -m http.server 8342 --bind 127.0.0.1",
-    "test:browser": "node e2e.test.cjs && node mobile-cirv.test.cjs && node sheet20-mobile.test.cjs"
+    "test:browser": "node e2e.test.cjs && node mobile-cirv.test.cjs && node sheet20-mobile.test.cjs && node sheet18-mobile.test.cjs && node hand-mobile.test.cjs"
   },
   "keywords": [],
   "author": "",

@@ -90,16 +90,7 @@ function getLength(info,line,rows,key) {
   return {label:v.label}
 }
 const literal = label=>({label})
-export function dimensions20(def,info) {
-  const branches=def.chain.find(part=>typeof part==='object')
-  const length=(line,key)=>getLength(info,line,branches[line],key)
-  const upper=['125','180'].map(literal).concat(['L1','L','L2','A'].map(k=>length(FIRE,k)),['230','125','125','230'].map(literal))
-  const lower=['125','180','200…230'].map(literal).concat(['L1','L','L2'].map(k=>length(HOME,k)),['180','125'].map(literal))
-  const topChain=224,bottomChain=839
-  const vertical400=path(`M142 ${wallY}V${topY} M142 ${topY}H${leftAxis-53}`,'dimline')+
-    tick(142,wallY)+tick(142,topY)+`<text class="size" transform="translate(125 249) rotate(-90)">400**</text>`
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="n-draw s20-plan" viewBox="0 0 2260 1080" role="img" aria-label="Лист 20, размеры в плане. Верхняя линия пожарно-резервная, нижняя хозяйственно-питьевая.">
-  <style>
+export const planStyles=`<style>
   .n-draw.s20-plan path,.n-draw.s20-plan circle,.n-draw.s20-plan rect{stroke:currentColor;fill:none;stroke-width:3}
   .n-draw.s20-plan .equipment,.n-draw.s20-plan .pipe-core{fill:var(--paper,#fff)}
   .n-draw.s20-plan .dark{fill:currentColor}.n-draw.s20-plan .flange{fill:var(--tint,#def)}
@@ -111,7 +102,19 @@ export function dimensions20(def,info) {
   .n-draw.s20-plan .size,.n-draw.s20-plan .value{font-size:36px;font-weight:600}.n-draw.s20-plan .value{font-size:31px}
   .n-draw.s20-plan .gasket,.n-draw.s20-plan .source,.n-draw.s20-plan .legend{font-size:29px;fill:var(--muted,#43584d)}
   .n-draw.s20-plan .branch{font-size:40px;font-weight:650;fill:var(--accent,#215645)}
-  </style>`+wall()+mechanics()+vertical400+
+  </style>`
+export {path,text,rect,circle,flange,tick,runPipe,valve,meter,dimension,datum,chain}
+
+export function dimensions20(def,info) {
+  const branches=def.chain.find(part=>typeof part==='object')
+  const length=(line,key)=>getLength(info,line,branches[line],key)
+  const upper=['125','180'].map(literal).concat(['L1','L','L2','A'].map(k=>length(FIRE,k)),['230','125','125','230'].map(literal))
+  const lower=['125','180','200…230'].map(literal).concat(['L1','L','L2'].map(k=>length(HOME,k)),['180','125'].map(literal))
+  const topChain=224,bottomChain=839
+  const vertical400=path(`M142 ${wallY}V${topY} M142 ${topY}H${leftAxis-53}`,'dimline')+
+    tick(142,wallY)+tick(142,topY)+`<text class="size" transform="translate(125 249) rotate(-90)">400**</text>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="n-draw s20-plan" viewBox="0 0 2260 1080" role="img" aria-label="Лист 20, размеры в плане. Верхняя линия пожарно-резервная, нижняя хозяйственно-питьевая.">
+${planStyles}`+wall()+mechanics()+vertical400+
     chain(topEdges,topChain,topY,upper,[1,2,3,4,5,6,7,9],true)+
     chain(bottomEdges,bottomChain,bottomY,lower,[1,2,3,4,5,6,7],false)+
     datum(topEdges[2],topEdges[6],67,'985**','fire-between-valves',topChain,topChain)+

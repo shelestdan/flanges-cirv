@@ -21,3 +21,10 @@
 .n-draw.s20 .ball.n-located circle.s20-disc{fill:var(--tint);stroke:var(--hot);stroke-width:3}
 .n-passports .n-meters{display:flex;flex-wrap:wrap;gap:4px;padding:4px;margin:6px 0}
 .n-passports .n-meters button{min-width:44px;min-height:44px}
+.hand-row{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:8px;min-height:48px;padding:5px 0;border-bottom:1px solid var(--line);scroll-margin-block:110px}.hand-list{list-style:none;padding:0}.hand-row .n-pos{grid-row:auto}.hand-row button{font-size:.82rem;padding:5px 8px;min-height:44px}.hand-row.n-hit{background:var(--tint)}.hand-note{padding:9px 12px;border-left:3px solid var(--hot);font-size:.9rem}.hand-spec table{width:100%}.hand-spec td{overflow-wrap:anywhere}
+.hand-model .ball.n-located .s20-disc{stroke:var(--hot);stroke-width:3}.hand-sizes label{margin-bottom:6px}
+.sheet-lookup{max-width:23em;margin:10px 0 16px}.sheet-lookup input{font-size:16px}
+#library .chips-row{flex-wrap:wrap;overflow-x:visible}
+#library .c-layout{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row}
+@media(min-width:761px){.c-results{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.hand-model{-webkit-text-size-adjust:100%;text-size-adjust:100%}

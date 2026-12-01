@@ -41,7 +41,7 @@ async function verify(engine) {
     assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Технические требования')
     await page.getByRole('button',{name:'К подбору схем'}).click()
     await page.locator('[data-results] .c-card').first().waitFor()
-    assert.equal(await page.locator('[data-results] .c-card').count(),2)
+    assert.ok(await page.locator('[data-results] .c-card').count()>3)
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
     console.log(engine.name()+': мобильный оригинал, масштаб, поворот, перечень и возврат проверены')
   }finally{await browser.close()}

@@ -1,6 +1,8 @@
 import {schemes,findSchemes,schemeForPage,layoutNames} from './cirv-catalog.mjs'
 import {sheets} from './cirv-text.mjs'
 import {nodes,renderNode} from './cirv-node.mjs'
+import {handModels} from './hand-library.mjs'
+import {handDrawing,handSpecification} from './hand-view.mjs'
 
 const PAGES=433
 const MAX_SCALE=4
@@ -21,17 +23,14 @@ export function schemeNote(s,withLayout=true){
   return [withLayout?layoutNames[s.layout]:'',s.fireMeters.length?'резервный Ду '+range(s.fireMeters):'',s.variant].filter(Boolean).join(' · ')
 }
 
-// ponytail: demo for the client — only sheets with a finished digital node are shown. Set false when the album is done.
-const DEMO=true
-const ready=s=>!DEMO||!!nodes[s.page]
-
 export function mountCirv(root){
   root.innerHTML=`<div data-pick><h1>ЦИРВ 02А</h1><p class="c-lead" data-lead>Схемы узлов учёта воды · вводы Ду 50–300</p>
-    <div data-full><p class="pick-label">Ввод, Ду</p><div class="chips chips-row" data-inlet></div>
+    <label class="sheet-lookup">Номер листа<input data-lookup type="search" inputmode="numeric" placeholder="Например, 308"></label>
+    <div data-filters><p class="pick-label">Ввод, Ду</p><div class="chips chips-row" data-inlet></div>
     <p class="pick-label">Схема</p><div class="seg c-layout" data-layout></div>
     <p class="pick-label">Счётчик, Ду</p><div class="chips chips-row" data-meter></div>
     <div data-firewrap><p class="pick-label">Резервный счётчик, Ду</p><div class="chips chips-row" data-fire></div></div>
-    </div><p class="pick-label" data-count></p><div class="c-results" data-results></div><div data-full>
+    </div><p class="pick-label" data-count></p><div class="c-results" data-results></div><div>
     <div data-recentwrap><p class="pick-label">Недавние</p><div class="c-results" data-recent></div></div>
     <p class="pick-label">Альбом целиком</p>
     <div class="c-more"><button type="button" data-page="2">Содержание</button><button type="button" data-page="12">Пояснительная записка</button>
@@ -51,7 +50,7 @@ export function mountCirv(root){
     <button type="button" data-rotate aria-label="Повернуть лист" aria-pressed="false">⟳</button><button type="button" data-zoomout aria-label="Уменьшить">−</button><button type="button" data-zoomin aria-label="Увеличить">+</button></div>
   </div>`
   const $=sel=>root.querySelector(sel)
-  const pick={inlet:50,layout:'single',meter:0,fire:0,...read('cirv-pick',{})}
+  const pick={inlet:50,layout:'all',meter:0,fire:0,...read('cirv-pick',{})}
   let recent=read('cirv-recent',[]).filter(p=>schemeForPage(p))
   const nodeState=read('cirv-node',{})||{}
   let page=0,scale=1,rotated=localStorage.getItem('cirv-rotate')==='1',rotUrl='',mode=localStorage.getItem('cirv-mode')||'text'
@@ -59,42 +58,47 @@ export function mountCirv(root){
   let scanVersion=0, digitalScroll=0
 
   function renderPick(){
-    if(DEMO){
-      for(const n of root.querySelectorAll('[data-full]'))n.hidden=true
-      $('[data-lead]').textContent='Выберите узел, чтобы открыть чертёж, подобрать счётчик или посмотреть перечень деталей.'
-      const done=schemes.filter(ready)
-      $('[data-count]').textContent='Готовые схемы · '+done.length
-      $('[data-results]').replaceChildren(...done.map(s=>card(s)))
+    const q=$('[data-lookup]').value.trim()
+    $('[data-filters]').hidden=!!q
+    if(q){
+      const n=/^\d{1,3}$/.test(q)?Number(q):null
+      const found=schemes.filter(s=>s.sheet===n||s.specSheet===n)
+      $('[data-count]').textContent=found.length?'Найдено по номеру листа':'Узла с таким номером листа в указателе нет.'
+      $('[data-results]').replaceChildren(...found.map(s=>card(s,true,s.specSheet===n)))
+      $('[data-recentwrap]').hidden=true
       return
     }
     const inlets=[...new Set(schemes.map(s=>s.inlet))].sort((a,b)=>a-b)
     if(!inlets.includes(pick.inlet))pick.inlet=inlets[0]
-    const layouts=Object.keys(layoutNames).filter(l=>findSchemes({inlet:pick.inlet,layout:l}).length)
+    const layouts=['all',...Object.keys(layoutNames).filter(l=>findSchemes({inlet:pick.inlet,layout:l}).length)]
     if(!layouts.includes(pick.layout))pick.layout=layouts[0]
-    const byLayout=findSchemes({inlet:pick.inlet,layout:pick.layout})
+    const layout=pick.layout==='all'?undefined:pick.layout
+    const byLayout=findSchemes({inlet:pick.inlet,layout})
     const meters=[...new Set(byLayout.flatMap(s=>s.meters))].sort((a,b)=>a-b)
     if(!meters.includes(pick.meter))pick.meter=0
-    const byMeter=findSchemes({inlet:pick.inlet,layout:pick.layout,meter:pick.meter})
+    const byMeter=findSchemes({inlet:pick.inlet,layout,meter:pick.meter})
     const fires=[...new Set(byMeter.flatMap(s=>s.fireMeters))].sort((a,b)=>a-b)
     if(pick.layout!=='dual'||!fires.includes(pick.fire))pick.fire=0
     localStorage.setItem('cirv-pick',JSON.stringify(pick))
     const set=(key,v)=>()=>{pick[key]=v;renderPick()}
     $('[data-inlet]').replaceChildren(...inlets.map(v=>chip(String(v),v===pick.inlet,set('inlet',v))))
-    $('[data-layout]').replaceChildren(...layouts.map(v=>chip(shortLayout[v],v===pick.layout,set('layout',v))))
+    $('[data-layout]').replaceChildren(...layouts.map(v=>chip(shortLayout[v]||'Все',v===pick.layout,set('layout',v))))
     $('[data-meter]').replaceChildren(chip('Любой',!pick.meter,set('meter',0)),...meters.map(v=>chip(String(v),v===pick.meter,set('meter',v))))
     $('[data-firewrap]').hidden=pick.layout!=='dual'
     $('[data-fire]').replaceChildren(chip('Любой',!pick.fire,set('fire',0)),...fires.map(v=>chip(String(v),v===pick.fire,set('fire',v))))
-    const found=findSchemes(pick)
-    $('[data-count]').textContent='Подходящие схемы · '+found.length
-    $('[data-results]').replaceChildren(...found.map(s=>card(s,false)))
+    const found=findSchemes({...pick,layout})
+    $('[data-count]').textContent='Подходящие схемы: '+found.length+' из '+schemes.length
+    $('[data-results]').replaceChildren(...found.map(s=>card(s,pick.layout==='all')))
     $('[data-recentwrap]').hidden=!recent.length
     $('[data-recent]').replaceChildren(...recent.map(p=>card(schemeForPage(p))))
   }
-  function card(s,withLayout=true){
-    const b=el('button',{type:'button',className:'c-card',onclick:()=>{if(DEMO)mode='text';location.hash='#library/'+s.page}},
-      el('b',{textContent:DEMO?layoutNames[s.layout]:schemeTitle(s)}),
-      el('span',{textContent:DEMO?'Ввод Ду '+s.inlet+' · счётчик Ду '+range(s.meters)+' · Лист '+s.sheet+' и перечень '+s.specSheet:schemeNote(s,withLayout)||'Схема и перечень элементов'}),el('span',{className:'c-arrow',textContent:'›'}))
-    return b
+  $('[data-lookup]').oninput=renderPick
+  function card(s,withLayout=true,spec=false){
+    const target=spec?s.specPage:s.page
+    const name=spec?'Перечень · лист '+s.specSheet:schemeTitle(s)
+    return el('button',{type:'button',className:'c-card',onclick:()=>{mode='text';go(target)}},
+      el('b',{textContent:name}),el('span',{textContent:['Ввод Ду '+s.inlet,schemeNote(s,withLayout)].filter(Boolean).join(' · ')}),
+      el('span',{className:'c-arrow',textContent:'›'}))
   }
 
   // Zoom keeps the point under the fingers (or the tap) in place.
@@ -143,9 +147,9 @@ export function mountCirv(root){
     $('[data-pos]').textContent=page+' / '+PAGES
     $('[data-prev]').disabled=page===1;$('[data-next]').disabled=page===PAGES
     if(s){recent=[s.page,...recent.filter(p=>p!==s.page)].slice(0,5);localStorage.setItem('cirv-recent',JSON.stringify(recent))}
-    const node=nodes[page],t=sheets[page],asText=!!(t||node)&&mode==='text'
+    const node=nodes[page],t=sheets[page],model=s&&handModels[s.page],asText=!!(node||model||t)&&mode==='text'
     const toggle=$('[data-view-toggle]')
-    toggle.hidden=!(node||t)
+    toggle.hidden=!(node||model||t)
     toggle.textContent=asText?'Оригинал':'Цифровой лист'
     toggle.onclick=()=>{
       if(asText)digitalScroll=window.scrollY
@@ -155,16 +159,16 @@ export function mountCirv(root){
       window.scrollTo(0,asText?0:digitalScroll)
     }
     const contents=$('[data-contents]')
-    contents.open=false;contents.hidden=!asText
-    const jumpLabels=node?['Чертёж узла','Спецификация по ходу воды','Длины по оси']:['Перечень элементов',...(t?.tables||[]).map(table=>table.title),'Технические требования']
+    contents.open=false;contents.hidden=!asText||spec&&!t
+    const jumpLabels=model&&!spec?['Чертёж узла','Детали на схеме']:node?['Чертёж узла','Спецификация по ходу воды','Длины по оси']:['Перечень элементов',...(t?.tables||[]).map(table=>table.title),'Технические требования']
     $('[data-jumps]').replaceChildren(...jumpLabels.map((label,i)=>el('button',{type:'button',textContent:label,onclick:()=>{
       contents.open=false
-      const target=node&&i===0?$('.n-drawbox'):[...$('[data-text]').querySelectorAll('h3')].find(h=>h.textContent===label)
+      const target=(node||model&&!spec)&&i===0?$('.n-drawbox'):[...$('[data-text]').querySelectorAll('h3')].find(h=>h.textContent===label)
       if(target){target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:'start'})}
     }})))
-    $('.c-pager').hidden=DEMO&&asText
-    $('[data-pos]').hidden=DEMO
-    $('[data-next]').hidden=$('[data-prev]').hidden=DEMO
+    $('.c-pager').hidden=asText
+    $('[data-pos]').hidden=false
+    $('[data-next]').hidden=$('[data-prev]').hidden=false
     $('[data-rotate]').hidden=asText
     $('[data-load]').hidden=true
     if(rotUrl){URL.revokeObjectURL(rotUrl);rotUrl=''}
@@ -172,7 +176,15 @@ export function mountCirv(root){
     for(const k of ['zoomin','zoomout'])$('[data-'+k+']').hidden=asText
     $('.c-gesture').hidden=asText
     if(asText&&node){const draw=()=>$('[data-text]').replaceChildren(...renderNode(node,sheets[s.specPage],nodeState[page]??={},redraw=>{localStorage.setItem('cirv-node',JSON.stringify(nodeState));if(redraw)draw()}));draw();return}
-    if(asText){$('[data-text]').replaceChildren(...sheetText(t));return}
+    if(asText){
+      const container=$('[data-text]')
+      if(model&&!spec){
+        const saved=nodeState[page]??={}
+        container.replaceChildren(handDrawing(s,model,saved,()=>localStorage.setItem('cirv-node',JSON.stringify(nodeState))))
+      }else if(t)container.replaceChildren(...sheetText(t))
+      else container.replaceChildren(handSpecification(s,model))
+      return
+    }
     const im=$('[data-img]')
     $('[data-load]').hidden=true
     im.onerror=()=>{if(version!==scanVersion)return;$('[data-load]').hidden=false;$('[data-load] span').textContent='Лист не загрузился. Проверьте связь или скачайте альбом для работы без сети.'}
@@ -188,7 +200,7 @@ export function mountCirv(root){
     else im.src=src
     setScale(1);$('[data-paper]').scrollTo(0,0)
     // Warm the neighbours so paging feels instant.
-    if(!DEMO)for(const n of [page+1,page-1])if(n>=1&&n<=PAGES)new Image().src=img(n)
+
   }
   function sheetText(t){
     const table=(head,rows,cls)=>el('div',{className:'c-scroll'},el('table',{className:cls},
@@ -213,8 +225,12 @@ export function mountCirv(root){
   $('[data-download]').onclick=async()=>{
     const btn=$('[data-download]'),bar=$('[data-dl] progress'),label=$('[data-dl] span')
     btn.disabled=true;$('[data-dl]').hidden=false
+    if(!('caches' in window)||!navigator.serviceWorker?.controller){label.textContent='Для сохранения альбома обновите страницу после отметки «Доступно офлайн».';btn.disabled=false;return}
+    const cache=await caches.open('flanges-cirv-scans-v1').catch(()=>null)
+    if(!cache){label.textContent='Браузер не разрешил сохранить альбом.';btn.disabled=false;return}
+    bar.value=0
     let done=0,failed=0,next=1
-    const worker=async()=>{while(next<=PAGES){const n=next++;try{const r=await fetch(img(n));if(!r.ok)throw 0;await r.blob()}catch{failed++}
+    const worker=async()=>{while(next<=PAGES){const n=next++;try{const url=img(n);if(!await cache.match(url)){const r=await fetch(url);if(!r.ok||!r.headers.get('content-type')?.startsWith('image/'))throw Error('Лист недоступен');await cache.put(url,r)}}catch{failed++}
       bar.value=++done;label.textContent=' '+done+' из '+PAGES}}
     await Promise.all([1,2,3,4].map(worker))
     label.textContent=failed?' Не скачано листов: '+failed+'. Нажмите ещё раз при хорошей связи.':' Альбом сохранён на телефоне — работает без сети.'
@@ -225,15 +241,15 @@ export function mountCirv(root){
   for(const b of root.querySelectorAll('[data-page]'))b.onclick=()=>go(Number(b.dataset.page))
   $('[data-goto]').onsubmit=e=>{e.preventDefault();go(Number(e.target.querySelector('input').value))}
   document.addEventListener('keydown',e=>{
-    if(DEMO||$('[data-view]').hidden||root.hidden||e.target.matches('input'))return
+    if($('[data-view]').hidden||root.hidden||e.target.closest('input,button,select,[tabindex="0"]'))return
     if(e.key==='ArrowLeft'&&page>1)go(page-1);if(e.key==='ArrowRight'&&page<PAGES)go(page+1)
   })
   renderPick()
   return {route(arg){
     const n=Number(arg)
     if(!arg){++scanVersion;digitalScroll=0;if(rotUrl){URL.revokeObjectURL(rotUrl);rotUrl=''}}
-    const viewing=Number.isInteger(n)&&n>=1&&n<=PAGES&&(!DEMO||!!schemeForPage(n)&&ready(schemeForPage(n)))
-    if(arg&&!viewing&&DEMO)history.replaceState(null,'','#library')
+    const viewing=Number.isInteger(n)&&n>=1&&n<=PAGES
+    if(arg&&!viewing)history.replaceState(null,'','#library')
     $('[data-pick]').hidden=viewing;$('[data-view]').hidden=!viewing
     if(viewing){window.scrollTo(0,0);showPage(n)}else {renderPick();window.scrollTo(0,0)}
   }}
