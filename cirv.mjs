@@ -21,20 +21,24 @@ export function schemeNote(s,withLayout=true){
   return [withLayout?layoutNames[s.layout]:'',s.fireMeters.length?'резервный Ду '+range(s.fireMeters):'',s.variant].filter(Boolean).join(' · ')
 }
 
+// ponytail: demo for the client — only sheets with a finished digital node are shown. Set false when the album is done.
+const DEMO=true
+const ready=s=>!DEMO||!!nodes[s.page]
+
 export function mountCirv(root){
-  root.innerHTML=`<div data-pick><h1>ЦИРВ 02А</h1><p class="c-lead">Схемы узлов учёта воды · вводы Ду 50–300</p>
-    <p class="pick-label">Ввод, Ду</p><div class="chips chips-row" data-inlet></div>
+  root.innerHTML=`<div data-pick><h1>ЦИРВ 02А</h1><p class="c-lead" data-lead>Схемы узлов учёта воды · вводы Ду 50–300</p>
+    <div data-full><p class="pick-label">Ввод, Ду</p><div class="chips chips-row" data-inlet></div>
     <p class="pick-label">Схема</p><div class="seg c-layout" data-layout></div>
     <p class="pick-label">Счётчик, Ду</p><div class="chips chips-row" data-meter></div>
     <div data-firewrap><p class="pick-label">Резервный счётчик, Ду</p><div class="chips chips-row" data-fire></div></div>
-    <p class="pick-label" data-count></p><div class="c-results" data-results></div>
+    </div><p class="pick-label" data-count></p><div class="c-results" data-results></div><div data-full>
     <div data-recentwrap><p class="pick-label">Недавние</p><div class="c-results" data-recent></div></div>
     <p class="pick-label">Альбом целиком</p>
     <div class="c-more"><button type="button" data-page="2">Содержание</button><button type="button" data-page="12">Пояснительная записка</button>
     <form data-goto><input type="number" inputmode="numeric" min="1" max="${PAGES}" placeholder="Стр. 1–${PAGES}" aria-label="Номер страницы альбома" required><button>Открыть</button></form></div>
     <div class="c-offline"><button type="button" data-download>Скачать альбом для работы без сети · ~85 МБ</button>
     <div data-dl hidden role="status"><progress max="${PAGES}" value="0"></progress><span></span></div></div>
-  </div>
+  </div></div>
   <div data-view hidden>
     <div class="c-bar"><button type="button" data-back aria-label="К подбору схем">‹ Подбор</button><div><b data-title></b><small data-note></small></div></div>
     <div class="seg c-switch" data-switch></div>
@@ -53,6 +57,14 @@ export function mountCirv(root){
   let page=0,scale=1,rotated=localStorage.getItem('cirv-rotate')==='1',rotUrl='',mode=localStorage.getItem('cirv-mode')||'text'
 
   function renderPick(){
+    if(DEMO){
+      for(const n of root.querySelectorAll('[data-full]'))n.hidden=true
+      $('[data-lead]').textContent='Цифровые схемы узлов учёта воды. Сейчас готовы две — остальные листы альбома в работе.'
+      const done=schemes.filter(ready)
+      $('[data-count]').textContent='Готовые схемы · '+done.length
+      $('[data-results]').replaceChildren(...done.map(s=>card(s)))
+      return
+    }
     const inlets=[...new Set(schemes.map(s=>s.inlet))].sort((a,b)=>a-b)
     if(!inlets.includes(pick.inlet))pick.inlet=inlets[0]
     const layouts=Object.keys(layoutNames).filter(l=>findSchemes({inlet:pick.inlet,layout:l}).length)
@@ -78,7 +90,8 @@ export function mountCirv(root){
   }
   function card(s,withLayout=true){
     const b=el('button',{type:'button',className:'c-card',onclick:()=>{location.hash='#library/'+s.page}},
-      el('b',{textContent:schemeTitle(s)}),el('span',{textContent:schemeNote(s,withLayout)||'Схема и перечень элементов'}),el('span',{className:'c-arrow',textContent:'›'}))
+      el('b',{textContent:DEMO?'Ввод Ду '+s.inlet+' · '+layoutNames[s.layout].toLowerCase():schemeTitle(s)}),
+      el('span',{textContent:DEMO?schemeTitle(s)+' · чертёж, спецификация, расчёт длин':schemeNote(s,withLayout)||'Схема и перечень элементов'}),el('span',{className:'c-arrow',textContent:'›'}))
     return b
   }
 
@@ -126,8 +139,10 @@ export function mountCirv(root){
     $('[data-pos]').textContent=page+' / '+PAGES
     $('[data-prev]').disabled=page===1;$('[data-next]').disabled=page===PAGES
     if(s){recent=[s.page,...recent.filter(p=>p!==s.page)].slice(0,5);localStorage.setItem('cirv-recent',JSON.stringify(recent))}
+    if(DEMO)mode='text'
+    $('.c-pager').hidden=DEMO
     const node=nodes[page],t=sheets[page],asText=!!(t||node)&&mode==='text'
-    $('[data-mode]').hidden=!(t||node)
+    $('[data-mode]').hidden=DEMO||!(t||node)
     if(t||node)$('[data-mode]').replaceChildren(...[['text','Цифровой'],['scan','Скан']].map(([m,l])=>chip(l,m===mode,()=>{mode=m;localStorage.setItem('cirv-mode',m);showPage(page)})))
     $('[data-text]').hidden=!asText;$('[data-paper]').hidden=asText
     for(const k of ['zoomin','zoomout'])$('[data-'+k+']').hidden=asText
@@ -181,13 +196,14 @@ export function mountCirv(root){
   for(const b of root.querySelectorAll('[data-page]'))b.onclick=()=>go(Number(b.dataset.page))
   $('[data-goto]').onsubmit=e=>{e.preventDefault();go(Number(e.target.querySelector('input').value))}
   document.addEventListener('keydown',e=>{
-    if($('[data-view]').hidden||root.hidden||e.target.matches('input'))return
+    if(DEMO||$('[data-view]').hidden||root.hidden||e.target.matches('input'))return
     if(e.key==='ArrowLeft'&&page>1)go(page-1);if(e.key==='ArrowRight'&&page<PAGES)go(page+1)
   })
   renderPick()
   return {route(arg){
     const n=Number(arg)
-    const viewing=Number.isInteger(n)&&n>=1&&n<=PAGES
+    const viewing=Number.isInteger(n)&&n>=1&&n<=PAGES&&(!DEMO||!!schemeForPage(n)&&ready(schemeForPage(n)))
+    if(arg&&!viewing&&DEMO)history.replaceState(null,'','#library')
     $('[data-pick]').hidden=viewing;$('[data-view]').hidden=!viewing
     if(viewing){window.scrollTo(0,0);showPage(n)}else renderPick()
   }}

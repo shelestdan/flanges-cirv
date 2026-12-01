@@ -33,11 +33,11 @@ const base=process.env.CIRV_BASE_URL||'http://127.0.0.1:8342/'
   await p.locator('#designation').getByText('Ду 200 · Ру 10').waitFor()
   await noOverflow('measure')
 
-  // CIRV: pick → scheme → specification → Back.
+  // CIRV demo: only the finished digital sheets are listed.
   await p.locator('#albums').click()
-  await p.locator('[data-inlet] button',{hasText:/^50$/}).click()
+  await p.locator('[data-results] .c-card').first().waitFor()
+  assert.equal(await p.locator('[data-results] .c-card').count(),2)
   await p.locator('.c-card',{hasText:'Лист 16'}).first().click()
-  const loaded=()=>p.waitForFunction(()=>{const i=document.querySelector('[data-img]');return i.complete&&i.naturalWidth>1000&&!document.querySelector('[data-paper]').hidden})
   // Digital scheme: picking Ду 25 fills L₂ = 225 from Табл. 1.
   await p.locator('.n-meters button',{hasText:'Ду 25'}).click()
   await p.locator('.k-pps .n-len').getByText('L₂ = 225 мм').waitFor()
@@ -54,29 +54,21 @@ const base=process.env.CIRV_BASE_URL||'http://127.0.0.1:8342/'
   await p.locator('.n-draw .ball[data-pos="14"]').click()
   await p.locator('.n-hit',{hasText:'Фильтр'}).waitFor()
   await p.goBack()
-  await p.locator('[data-mode] button',{hasText:'Скан'}).click()
-  await loaded()
-  // Pinch-free zoom path: the + button and double click both enlarge the sheet.
-  await p.locator('[data-zoomin]').click()
-  assert.ok(await p.evaluate(()=>document.querySelector('[data-img]').getBoundingClientRect().width>innerWidth*1.2))
-  await p.locator('[data-mode] button',{hasText:'Цифровой'}).click()
   await p.locator('[data-switch] button',{hasText:'Перечень'}).click()
   await p.locator('[data-title]').getByText('Перечень · лист 17').waitFor()
   await p.locator('[data-text] .c-dims').getByText('185').first().waitFor()
-  await p.locator('[data-mode] button',{hasText:'Скан'}).click()
-  await loaded()
-  await p.locator('[data-mode] button',{hasText:'Цифровой'}).click()
   await p.goBack();await p.locator('[data-title]').getByText('Схема · лист 16').waitFor()
-  await p.locator('[data-back]').click();await p.locator('[data-recent] .c-card',{hasText:'Лист 16'}).waitFor()
+  await p.locator('[data-back]').click();await p.locator('[data-results] .c-card',{hasText:'Лист 20'}).waitFor()
+  // Album pages that are not finished yet send you back to the list.
+  await p.evaluate(()=>{location.hash='#library/40'});await p.locator('[data-pick]:not([hidden])').waitFor()
   await noOverflow('cirv')
 
   // Offline restart: wheel and the album page opened before.
   await p.waitForTimeout(3000)
   await ctx.setOffline(true);await p.goto(base+'#library/16')
   await p.locator('.k-pps .n-len').getByText('L₂ = 225 мм').waitFor()
-  await p.locator('[data-mode] button',{hasText:'Скан'}).click();await loaded()
   await p.locator('#flanges').click();await p.locator('#dnChips button').first().waitFor()
   assert.deepEqual(errors,[])
-  console.log('Flange wheel, b − h, series, measures, CIRV pick/digital node/spec/back/recent, offline restart passed')
+  console.log('Flange wheel, b − h, series, measures, CIRV demo list/digital node/drawing/spec/back/hidden pages, offline restart passed')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)})
