@@ -42,7 +42,14 @@ async function start(){
     try{
       // One full GET instead of range requests: a 206 reply cannot be stored by the service worker.
       const data=file?{data:await file.arrayBuffer()}:{url:'cirv-02a.pdf',disableRange:true,disableStream:true}
-      const fresh=await pdf.getDocument({...data,isEvalSupported:false}).promise
+      const task=pdf.getDocument({...data,isEvalSupported:false})
+      const mb=n=>(n/1048576).toLocaleString('ru-RU',{maximumFractionDigits:1})
+      task.onProgress=({loaded,total})=>{
+        if(file)return
+        $('albumLoad').hidden=false;$('albumBar').max=total||1;$('albumBar').value=total?loaded:0
+        $('albumPct').textContent='Загрузка альбома · '+mb(loaded)+(total?' из '+mb(total):'')+' МБ. Один раз — потом откроется без сети.'
+      }
+      const fresh=await task.promise.finally(()=>{$('albumLoad').hidden=true})
       if(persist)await access(s=>file?s.put(file,'selected'):s.delete('selected'),'readwrite')
       draw++;const old=doc;doc=fresh;old?.destroy().catch(()=>{})
       key='marks-'+doc.fingerprints[0];marks=JSON.parse(localStorage.getItem(key)||'{}')
