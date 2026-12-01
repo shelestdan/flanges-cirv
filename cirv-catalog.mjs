@@ -57,14 +57,3 @@ export const schemeForPage=page=>schemes.find(s=>s.page===page || s.specPage===p
 export function findSchemes({inlet,meter,fire,layout}={}){
   return schemes.filter(s=>(!inlet||s.inlet===inlet)&&(!meter||s.meters.includes(meter))&&(!layout||s.layout===layout)&&(!fire||s.fireMeters.includes(fire)))
 }
-const common50=[
- ['1','Патрубок ПФГ 50',1],['2','Стяжка, Ду 50 мм',1],['3','Колено УФ 50',1],['4','Задвижка клиновая, Ду 50 мм',2],
-]
-const checkValve=['10','Клапан обратный, Ду 50 мм',1]
-export const printedItems={
-  17:[...common50,...small.map((d,i)=>[String(5+i),'Счётчик Ду '+d+' мм в обвязке ЦИРВ02.'+String(1+i*2).padStart(2,'0')+'.00.00',1]),checkValve,['12','Фильтр, Ду 50 мм (патрубок вместо фильтра)',1]],
-  19:[...common50,['5','Фильтр-струевыпрямитель (ФС), Ду 50 мм',1],['6','Счётчик Ду 50 мм',1],['7','Регулируемый патрубок после счётчика (РППС), Ду 50 мм',1],checkValve]
-}
-export function billText(items) {
- return ['ЦИРВ 02А.00.00.00','Лист\tПоз.\tНаименование\tКоличество, шт.',...items.map(r=>[r.sheet,r.pos,r.name,r.qty].join('\t'))].join('\n')
-}

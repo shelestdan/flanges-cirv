@@ -1,9 +1,8 @@
-// Shell and calculators are cached on install (~0.5 MB); the 20 MB album is cached on first open.
+// Shell and calculators are cached on install (~2 MB); the 20 MB album is cached on first open.
 // Every cached file is refreshed in the background, so a new deploy reaches the phone on the next visit.
-const CACHE = 'flanges-cirv-7'
-const CORE = ['./','index.html','app.mjs?v=7','style.css?v=7','measures.css','seals.css','cirv.css','app.webmanifest','icon.png','icon-192.png',
-  'catalog.mjs','dimensions.json','reader.mjs','measures.mjs','valves.mjs','valve-data.mjs','valves-extra.mjs','seals.mjs',
-  'cirv-catalog.mjs','cirv-panel.mjs','cirv-extracts.mjs','index-02a.json','vendor/pdf.min.mjs','vendor/pdf.worker.min.mjs']
+const CACHE = 'flanges-cirv-8'
+const CORE = ['./','index.html','app.mjs?v=8','style.css?v=8','measures.css?v=8','cirv.css?v=8','app.webmanifest','icon.png','icon-192.png',
+  'catalog.mjs','dimensions.json','measures.mjs','cirv.mjs','cirv-catalog.mjs','vendor/pdf.min.mjs','vendor/pdf.worker.min.mjs']
 
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const cache=await caches.open(CACHE)

@@ -6,7 +6,7 @@
   "scripts": {
     "test": "node --test *.test.mjs",
     "start": "python3 -m http.server 8342 --bind 127.0.0.1",
-    "test:browser": "node browser.test.cjs && node navigation.test.cjs && node cirv-browser.test.cjs && node audit-flows.test.cjs"
+    "test:browser": "node e2e.test.cjs"
   },
   "keywords": [],
   "author": "",

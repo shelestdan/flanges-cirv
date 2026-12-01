@@ -1,0 +1,55 @@
+// Browser check: flange wheel, measures, CIRV picker/viewer, phone Back, offline restart.
+// Needs the local server (npm start) and Google Chrome. CIRV_BASE_URL points it at another host.
+const assert=require('node:assert/strict')
+const {chromium}=require('playwright')
+const base=process.env.CIRV_BASE_URL||'http://127.0.0.1:8342/'
+;(async()=>{
+ const browser=await chromium.launch({channel:'chrome'})
+ try{
+  const ctx=await browser.newContext({viewport:{width:375,height:812}})
+  const p=await ctx.newPage();p.setDefaultTimeout(15000)
+  const errors=[];p.on('pageerror',e=>errors.push(e.message))
+  const noOverflow=async label=>assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow: '+label)
+  await p.goto(base);await p.locator('#offline').getByText('Доступно офлайн').waitFor()
+
+  // Flange wheel: Плоский Ру 10 Ду 200 matches the paper wheel.
+  await p.locator('#flat').click()
+  await p.locator('#pnChips button',{hasText:/^10$/}).click()
+  await p.locator('#dnChips button',{hasText:/^200$/}).click()
+  await p.locator('#designation').getByText('Ду 200 · Ру 10').waitFor()
+  const value=key=>p.locator(`#fields [data-key="${key}"] b`).textContent()
+  assert.equal(await value('D'),'335 мм');assert.equal(await value('b0'),'21 мм');assert.equal(await value('mass'),'8,05 кг')
+  await p.locator('#seriesSeg button',{hasText:'Ряд 2'}).click()
+  assert.equal(await value('D'),'340 мм')
+  // Ру without this Ду keeps the nearest Ду.
+  await p.locator('#neck').click();await p.locator('#pnChips button',{hasText:/^160$/}).click()
+  assert.match(await p.locator('#designation').textContent(),/Ру 160/)
+  await noOverflow('catalog')
+
+  // Measures → open the card.
+  await p.locator('#nav-measure').click()
+  for(const [label,v] of [['Наружный диаметр','334'],['Окружность отверстий','296'],['Число отверстий','8']])await p.getByRole('textbox',{name:label,exact:true}).fill(v)
+  await p.locator('.ft-candidate').first().click()
+  await p.locator('#designation').getByText('Ду 200 · Ру 10').waitFor()
+  await noOverflow('measure')
+
+  // CIRV: pick → scheme → specification → Back.
+  await p.locator('#albums').click()
+  await p.locator('[data-inlet] button',{hasText:/^50$/}).click()
+  await p.locator('.c-card',{hasText:'Лист 16'}).first().click()
+  await p.waitForFunction(()=>document.querySelector('[data-paper] canvas').width>300,null,{timeout:180000})
+  await p.locator('[data-switch] button',{hasText:'Перечень'}).click()
+  await p.locator('[data-title]').getByText('Перечень · лист 17').waitFor()
+  await p.goBack();await p.locator('[data-title]').getByText('Схема · лист 16').waitFor()
+  await p.locator('[data-back]').click();await p.locator('[data-recent] .c-card',{hasText:'Лист 16'}).waitFor()
+  await noOverflow('cirv')
+
+  // Offline restart: wheel and the album page opened before.
+  await p.waitForTimeout(3000)
+  await ctx.setOffline(true);await p.goto(base+'#library/17')
+  await p.waitForFunction(()=>document.querySelector('[data-paper] canvas').width>300)
+  await p.locator('#flanges').click();await p.locator('#dnChips button').first().waitFor()
+  assert.deepEqual(errors,[])
+  console.log('Flange wheel, b − h, series, measures, CIRV pick/spec/back/recent, offline restart passed')
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exit(1)})
