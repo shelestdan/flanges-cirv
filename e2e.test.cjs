@@ -21,6 +21,10 @@ const base=process.env.CIRV_BASE_URL||'http://127.0.0.1:8342/'
   assert.equal(await value('D'),'335 мм');assert.equal(await value('b0'),'21 мм');assert.equal(await value('mass'),'8,05 кг')
   await p.locator('#seriesSeg button',{hasText:'Ряд 2'}).click()
   assert.equal(await value('D'),'340 мм')
+  // Fittings go crosswise: flange ряд 2 = ISO pipe = bends/reducers исп. 1, ряд 1 = исп. 2.
+  assert.match(await p.locator('#fit').textContent(),/исполнение 1 \(труба Ø219,1\)/)
+  await p.locator('#seriesSeg button',{hasText:'Ряд 1'}).click()
+  assert.match(await p.locator('#fit').textContent(),/исполнение 2 \(труба Ø219\)/)
   // Ру without this Ду keeps the nearest Ду.
   await p.locator('#neck').click();await p.locator('#pnChips button',{hasText:/^160$/}).click()
   assert.match(await p.locator('#designation').textContent(),/Ру 160/)

@@ -1,8 +1,8 @@
 // Shell and calculators are cached on install (~0.3 MB); album pages are cached as they are opened
 // or all at once from «Скачать альбом».
 // Every cached file is refreshed in the background, so a new deploy reaches the phone on the next visit.
-const CACHE = 'flanges-cirv-14'
-const CORE = ['./','index.html','app.mjs?v=9','style.css?v=9','measures.css?v=9','cirv.css?v=9','app.webmanifest','icon.png','icon-192.png',
+const CACHE = 'flanges-cirv-15'
+const CORE = ['./','index.html','app.mjs?v=10','style.css?v=10','measures.css?v=10','cirv.css?v=10','app.webmanifest','icon.png','icon-192.png',
   'catalog.mjs','dimensions.json','measures.mjs','cirv.mjs','cirv-catalog.mjs','cirv-text.mjs','cirv-node.mjs','cirv-draw.mjs']
 
 self.addEventListener('install',event=>event.waitUntil((async()=>{

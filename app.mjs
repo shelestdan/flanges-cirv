@@ -7,6 +7,11 @@ const labels={D:'Наружный диаметр D',D1:'Межосевой ди�
  b:'Толщина с выступом b',D2:'Диаметр выступа D₂',h:'Высота выступа h','dв':'Внутренний диаметр dв',d1:'Внутренний диаметр d₁',
  Dm:'Диаметр основания воротника Dm',Dn:'Диаметр воротника Dn',H:'Общая высота H',H1:'Высота воротника H₁',c1:'Размер c₁',mass:'Масса, справочно'}
 const state={type:'01',dn:200,pn:10,series:1,...JSON.parse(localStorage.getItem('last-flange')||'{}')}
+// Pipe Ø under each flange row: ряд 1 — national pipes (ГОСТ 8732), ряд 2 — ISO. Bends ГОСТ 17375 and reducers ГОСТ 17378 number them the other way round: исп. 1 — ISO, исп. 2 — national.
+// ponytail: only Ду 50+ where the national Ø is unambiguous; smaller Ду show the rule without a number.
+const pipeOD={1:{50:57,65:76,80:89,100:108,125:133,150:159,200:219,250:273,300:325,350:377,400:426,500:530,600:630,700:720,800:820,900:920,1000:1020,1200:1220,1400:1420},
+ 2:{15:21.3,20:26.9,25:33.7,32:42.4,40:48.3,50:60.3,65:76.1,80:88.9,100:114.3,125:139.7,150:168.3,200:219.1,250:273,300:323.9,350:355.6,400:406.4,450:457,500:508,600:610,700:711,800:813,900:914,1000:1016,1200:1219,1400:1422}}
+const fittingFor=(series,dn)=>{const od=pipeOD[series]?.[dn];return 'Отводы ГОСТ 17375 и переходы ГОСТ 17378 — исполнение '+(series===1?2:1)+(od?' (труба Ø'+fmt(od)+')':'')+'. Номера накрест: ряд '+series+' фланца = исп. '+(series===1?2:1)+' фитингов.'}
 let row,lines=[],selected='D',profile=false,chosenBore='',boreRow=null
 
 function chip(label,active,fn,extra=''){
@@ -44,6 +49,7 @@ function render(){
  $('subtitle').textContent=names[type]+' · тип '+type+(rs.length>1?' · ряд '+state.series:'')
  $('designation').textContent='Ду '+state.dn+' · Ру '+fmt(state.pn)
  $('hardware').textContent=row.n&&row.bolt?row.n.replace(/\s*<\*+>/g,'')+' × '+row.bolt+' · отверстия Ø'+row.d+' мм':''
+ $('fit').hidden=rs.length<2;$('fit').textContent=rs.length<2?'':fittingFor(state.series,state.dn)
  lines=Object.entries(labels).filter(([k])=>k in row&&row[k]!=='-').map(([key,name])=>{
   const raw=row[key], unit=key==='bolt'?'':key==='n'?' шт.':key==='mass'?' кг':' мм'
   let value=raw.replace(/ <(\*+)>/g,' $1')
@@ -126,7 +132,7 @@ $('boreChoice').onchange=()=>{chosenBore=$('boreChoice').value;selected=row.type
 $('flip').onclick=()=>{profile=!profile;selected=profile?(row.type==='11'?'H':'b'):'D';draw()}
 $('flat').onclick=()=>{state.type='01';render()};$('neck').onclick=()=>{state.type='11';render()}
 $('copy').onclick=async()=>{
- const text=[names[row.type]+' фланец тип '+row.type+' Ду '+row.dn+' Ру '+fmt(row.pn)+' ряд '+row.series+' ГОСТ 33259-2015',...lines.map(l=>l.name+' — '+l.value)].join('\n')
+ const text=[names[row.type]+' фланец тип '+row.type+' Ду '+row.dn+' Ру '+fmt(row.pn)+' ряд '+row.series+' ГОСТ 33259-2015',...lines.map(l=>l.name+' — '+l.value),...($('fit').hidden?[]:[$('fit').textContent])].join('\n')
  try{await navigator.clipboard.writeText(text);$('status').textContent='Размеры скопированы.'}catch{$('status').textContent='Браузер ограничил копирование.'}
  setTimeout(()=>$('status').textContent='',2500)
 }

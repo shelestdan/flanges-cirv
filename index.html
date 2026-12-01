@@ -2,7 +2,7 @@
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#183c42">
 <link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><link rel="icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=9"><link rel="stylesheet" href="measures.css?v=9"><link rel="stylesheet" href="cirv.css?v=9"><title>Фланцы и ЦИРВ</title></head>
+<link rel="stylesheet" href="style.css?v=10"><link rel="stylesheet" href="measures.css?v=10"><link rel="stylesheet" href="cirv.css?v=10"><title>Фланцы и ЦИРВ</title></head>
 <body><a class="skip" href="#workspace">Перейти к инструменту</a>
 <header class="brandbar"><div class="brand"><img src="icon.png" alt="">Фланцы и ЦИРВ</div><span id="offline" role="status"></span></header>
 <div class="shell"><nav aria-label="Разделы"><a href="#catalog" id="flanges"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 5.5v1m0 11v1m-6.5-6.5h1m11 0h1"/></svg><span>Фланцы</span></a><a href="#measure" id="nav-measure"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3 16 13-13 5 5L8 21zM8 11l2 2m1-5 2 2m1-5 2 2"/></svg><span>По замерам</span></a><a href="#library" id="albums"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5c4-1 7 0 10 2 3-2 6-3 10-2v14c-4-1-7 0-10 2-3-2-6-3-10-2zM12 7v14"/></svg><span>ЦИРВ</span></a></nav>
@@ -13,10 +13,11 @@
 <p class="pick-label">Диаметр · Ду, мм</p><div id="dnChips" class="chips chips-grid" role="group" aria-label="Ду"></div>
 <article id="card" aria-live="polite"><div class="top"><div><p id="subtitle" class="eyebrow"></p><h2 id="designation"></h2><p id="hardware"></p></div>
 <div id="seriesSeg" class="seg seg-small" role="group" aria-label="Размерный ряд"></div></div>
+<p id="fit" hidden></p>
 <label id="boreLabel" hidden>Внутренний диаметр по чертежу<select id="boreChoice"></select></label>
 <div id="fields"></div>
 <figure class="blueprint"><div class="figure-tools"><button id="flip" type="button">Разрез</button></div><svg id="drawing" viewBox="0 0 240 200" role="img" aria-label="Схема фланца"></svg><p id="boreNote" hidden></p></figure>
 <footer><details><summary>Источник</summary><p id="origin"></p></details><button id="copy" type="button">Скопировать</button></footer></article></section>
 <section id="measure" hidden></section>
 <section id="library" hidden></section>
-<p id="status" role="status"></p></main></div><script type="module" src="app.mjs?v=9"></script></body></html>
+<p id="status" role="status"></p></main></div><script type="module" src="app.mjs?v=10"></script></body></html>
