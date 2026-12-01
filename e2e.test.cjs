@@ -41,6 +41,8 @@ const base=process.env.CIRV_BASE_URL||'http://127.0.0.1:8342/'
   // Digital scheme: picking Ду 25 fills L₂ = 225 from Табл. 1.
   await p.locator('.n-meters button',{hasText:'Ду 25'}).click()
   await p.locator('.k-pps .n-len').getByText('L₂ = 225 мм').waitFor()
+  await p.getByRole('spinbutton',{name:'L счётчика Ду 25 по паспорту'}).fill('200')
+  await p.locator('.n-total b').first().getByText('935…965 мм').waitFor()
   await noOverflow('node')
   await p.locator('[data-mode] button',{hasText:'Скан'}).click()
   await loaded()

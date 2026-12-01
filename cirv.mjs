@@ -49,7 +49,7 @@ export function mountCirv(root){
   const $=sel=>root.querySelector(sel)
   const pick={inlet:50,layout:'single',meter:0,fire:0,...read('cirv-pick',{})}
   let recent=read('cirv-recent',[]).filter(p=>schemeForPage(p))
-  const meters={}
+  const nodeState=JSON.parse(localStorage.getItem('cirv-node')||'{}')
   let page=0,scale=1,rotated=localStorage.getItem('cirv-rotate')==='1',rotUrl='',mode=localStorage.getItem('cirv-mode')||'text'
 
   function renderPick(){
@@ -132,7 +132,7 @@ export function mountCirv(root){
     $('[data-text]').hidden=!asText;$('[data-paper]').hidden=asText
     for(const k of ['zoomin','zoomout'])$('[data-'+k+']').hidden=asText
     $('.c-gesture').hidden=asText
-    if(asText&&node){const draw=()=>$('[data-text]').replaceChildren(...renderNode(node,sheets[s.specPage],meters,draw));draw();return}
+    if(asText&&node){const draw=()=>$('[data-text]').replaceChildren(...renderNode(node,sheets[s.specPage],nodeState[page]??={},redraw=>{localStorage.setItem('cirv-node',JSON.stringify(nodeState));if(redraw)draw()}));draw();return}
     if(asText){$('[data-text]').replaceChildren(...sheetText(t));return}
     const im=$('[data-img]')
     $('[data-load]').hidden=true
