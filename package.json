@@ -1,0 +1,21 @@
+{
+  "name": "flanges-cirv",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test *.test.mjs",
+    "start": "python3 -m http.server 8342 --bind 127.0.0.1",
+    "test:browser": "node browser.test.cjs && node navigation.test.cjs && node cirv-browser.test.cjs && node audit-flows.test.cjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "pdfjs-dist": "^4.10.38"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.1"
+  }
+}

@@ -1,0 +1,11 @@
+.seal-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:16px;margin:20px 0}
+.seal-form label{display:grid;align-content:start;gap:6px;min-width:0}
+.seal-form [hidden]{display:none}
+.seal-form input,.seal-form select{display:block;width:100%;min-height:44px;margin:0}
+.seal-result{border-top:1px solid #bec9c5;padding-top:20px}
+.seal-result h2,.seal-result h3,.seal-result p{margin:0 0 8px}
+.seal-result h2{font-size:1.35rem}
+.seal-part{padding:14px 0;margin:6px 0;border-bottom:1px solid #d6dfdb}
+.seal-part strong{display:block;font-variant-numeric:tabular-nums}
+.seal-refs{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:.86rem}
+@media(max-width:760px){.seal-form{grid-template-columns:1fr 1fr;gap:12px}.seal-form label{grid-column:1/-1}.seal-form label:is([data-k=dn],[data-k=pn],[data-k=pressure],[data-k=temp]){grid-column:auto}}
